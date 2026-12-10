@@ -4,7 +4,7 @@ import {
   labelClass,
   sectionTitleClass,
 } from "../core/styles";
-import { JSX, useCallback, useEffect, useState } from "react";
+import { JSX, useEffect, useState } from "react";
 import {
   toCamelCase,
   validateNumberField,
@@ -29,7 +29,7 @@ import SemiFinished from "./SemiFinished";
 import RadioGroup, { RadioOption } from "../core/RadioGroup";
 import { SpecificationEnum } from "../../commons/enums";
 import SpecialSpecification from "./SpecialSpecification";
-import EditableInput from "../core/EditableInput";
+import SapReferenceField, { SapReferenceValue } from "./SapReferenceField";
 import TooltipGeneral from "../core/TooltipGeneral";
 import { IoIosInformationCircleOutline } from "react-icons/io";
 import { useNorm } from "../../hooks/useNorm";
@@ -65,9 +65,9 @@ interface ElementFormProps {
   handleAddElementToNorm: (element: NormElement) => void;
   handleUpdateElementNorm: (element: NormElement, index: number) => void;
   handleResetStatesAfterUpdateElementNorm: () => void;
-  countryCode: string | undefined;
   normData: NormData;
-  subTypeCode: string | undefined;
+  /** Subtipo elegido para un elemento nuevo. */
+  subTypeId?: number;
   subTypes: SubType[] | undefined;
 }
 
@@ -81,14 +81,10 @@ const ElementForm = ({
   handleAddElementToNorm,
   handleUpdateElementNorm,
   handleResetStatesAfterUpdateElementNorm,
-  countryCode,
   normData,
-  subTypeCode,
+  subTypeId,
 }: ElementFormProps) => {
   const [modalIsOpen, setModalIsOpen] = useState(false);
-  const [currentSubTypeCode, setCurrentSubTypeCode] = useState<
-    string | undefined
-  >(subTypeCode);
   const [accessoryModalIsOpen, setAccessoryModalIsOpen] = useState(false);
   const [fieldsUpdateModalIsOpen, setFieldsUpdateModalIsOpen] = useState(false);
   const [newField, setNewField] = useState<Omit<ElementValue, "value">>({
@@ -124,7 +120,10 @@ const ElementForm = ({
   const [letterSpecification, setLetterSpecification] = useState<
     string | undefined
   >();
-  const [sapRefence, setSapReference] = useState("");
+  const [sapReference, setSapReference] = useState<SapReferenceValue>({
+    sapReference: "",
+    manual: false,
+  });
   const [answerContinueAccesories, setAnswerContinueAccesories] =
     useState<string>("no");
   const [answerContinueAField, setAnswerContinueField] = useState<string>("no");
@@ -181,7 +180,6 @@ const ElementForm = ({
     } else {
       const currentElement = normData.elements[editingElement];
       const currentValues = currentElement.values;
-      setCurrentSubTypeCode(currentElement.subTypeCode);
       setFormData((prevData) => ({
         ...prevData,
         customFields: currentValues,
@@ -219,11 +217,6 @@ const ElementForm = ({
         field.key === key ? { ...field, value: newValue } : field,
       ),
     }));
-  };
-
-  const handleSapReferenceChange = (value: string) => {
-    generateValue();
-    setSapReference(value);
   };
 
   const handleRadioChange = (value: string) => {
@@ -531,7 +524,8 @@ const ElementForm = ({
     if (passValidation) {
       const element: NormElement = {
         values: formData.customFields,
-        sapReference: sapRefence,
+        sapReference: sapReference.sapReference,
+        sapReferenceManual: sapReference.manual,
       };
       if (selectedOption === SpecificationEnum.Special) {
         element.specialItem = selectedSpecification?.id;
@@ -612,7 +606,8 @@ const ElementForm = ({
       const selectedItem = normData.elements[editingElement!];
       const element: NormElement = {
         values: formData.customFields,
-        sapReference: sapRefence,
+        sapReference: sapReference.sapReference,
+        sapReferenceManual: sapReference.manual,
         specialItem: selectedItem.specialItem,
         subType: selectedItem.subType,
       };
@@ -634,29 +629,6 @@ const ElementForm = ({
       handleUpdateCurrentEditingElement();
     }
   };
-
-  const getValueFromCustomFields = useCallback(
-    (key: string) => {
-      const field = formData.customFields.find((field) => field.key === key);
-      return field ? (field.value ?? "") : "";
-    },
-    [formData],
-  );
-
-  const generateValue = useCallback(() => {
-    return `${getValueFromCustomFields("phases")}-${getValueFromCustomFields(
-      "power",
-    )}-${getValueFromCustomFields("primaryVoltage")}-${getValueFromCustomFields(
-      "secondaryVoltage",
-    )}-${currentSubTypeCode}-${getValueFromCustomFields("connection")}-${
-      normData.name
-    }-${countryCode}-${getValueFromCustomFields("specification")}`;
-  }, [
-    currentSubTypeCode,
-    normData.name,
-    countryCode,
-    getValueFromCustomFields,
-  ]);
 
   const toggleElement = (id: unknown) => {
     const elementId = id as string;
@@ -952,11 +924,32 @@ const ElementForm = ({
 
       <div>
         <h2 className={`${sectionTitleClass} mb-2`}>Referencia ERP</h2>
-        <EditableInput
-          initialValue={generateValue()}
-          name="sapReference"
-          placeholder="Ingrese un valor"
-          onValueChange={handleSapReferenceChange}
+        <SapReferenceField
+          key={editingElement ?? "new"}
+          subTypeId={
+            editingElement !== null
+              ? normData.elements[editingElement].subType
+              : subTypeId
+          }
+          normName={normData.name}
+          countryId={normData.country}
+          values={formData.customFields}
+          elementId={
+            editingElement !== null
+              ? normData.elements[editingElement].id
+              : undefined
+          }
+          initialReference={
+            editingElement !== null
+              ? normData.elements[editingElement].sapReference
+              : undefined
+          }
+          initialManual={
+            editingElement !== null
+              ? normData.elements[editingElement].sapReferenceManual
+              : false
+          }
+          onChange={setSapReference}
         />
       </div>
 
