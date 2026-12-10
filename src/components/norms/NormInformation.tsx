@@ -127,6 +127,10 @@ const NormInformation = ({
         element.sapReference,
       );
       formData.append(
+        `elements[${elementIndex}].sapReferenceManual`,
+        String(Boolean(element.sapReferenceManual)),
+      );
+      formData.append(
         `elements[${elementIndex}].specialItem`,
         element.specialItem?.toString() || "",
       );

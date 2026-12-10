@@ -57,8 +57,6 @@ const NormForm = ({
   const [elementTypeErrors, setElementTypeErrors] = useState<
     Record<string, string>
   >({});
-  const [countryCode, setCountryCode] = useState<string | undefined>();
-  const [subTypeCode, setSubtypeCode] = useState<string | undefined>();
 
   const {
     showAddElement,
@@ -159,9 +157,6 @@ const NormForm = ({
 
   const handleCountryChange = (countryId: number | undefined) => {
     setFormData({ ...formData, country: countryId });
-    setCountryCode(
-      countries?.find((country) => country.id === countryId)?.isoCode,
-    );
   };
 
   const handleNormChange = (normCode: string | undefined) => {
@@ -215,17 +210,8 @@ const NormForm = ({
   const handleSubTypeChange = (subTypeId: number | undefined) => {
     const subTypeSelect = subTypes?.find((subType) => subType.id === subTypeId);
     setSelectedSubType(subTypeId);
-    setSubtypeCode(subTypeSelect?.code);
     setSelectedSubTypeName(subTypeSelect?.name || "");
   };
-
-  useEffect(() => {
-    if (formData.country && countries) {
-      setCountryCode(
-        countries?.find((country) => country.id === formData.country)?.isoCode,
-      );
-    }
-  }, [formData, countries]);
 
   // Al abrirse el formulario de un elemento (elegido de la tabla o nuevo) el
   // atajo ya cumplió: se cierra para que no reaparezca al terminar.
@@ -390,9 +376,8 @@ const NormForm = ({
               handleResetStatesAfterUpdateElementNorm={
                 handleResetStatesAfterUpdateElementNorm
               }
-              countryCode={countryCode}
               normData={formData}
-              subTypeCode={subTypeCode}
+              subTypeId={selectedSubType ? Number(selectedSubType) : undefined}
               subTypes={subTypes}
             />
           )}

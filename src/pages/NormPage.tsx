@@ -35,6 +35,8 @@ export interface NormElement {
   subTypeCode?: string | undefined;
   specialItem?: number;
   sapReference: string;
+  /** La escribió el usuario a mano; el back no la recalcula. */
+  sapReferenceManual?: boolean;
 }
 
 export interface NormData {
@@ -132,6 +134,7 @@ const NormPage = () => {
       subTypeName: element.subType?.name,
       type: element.subType?.type.id,
       sapReference: element.sapReference,
+      sapReferenceManual: Boolean(element.sapReferenceManual),
     };
   };
 

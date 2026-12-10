@@ -148,6 +148,7 @@ export type CompleteElementData = {
   id: number;
   values: Record<string, unknown>[];
   sapReference: string;
+  sapReferenceManual?: boolean;
   subType: SubTypeComplete;
 };
 

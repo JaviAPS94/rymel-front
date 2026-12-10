@@ -11,6 +11,7 @@ import { accesoryApi } from "./apis/accesoryApi";
 import { semiFinishedApi } from "./apis/semiFinishedApi";
 import { designApi } from "./apis/designApi";
 import { designCodeApi } from "./apis/designCodeApi";
+import { sapReferenceApi } from "./apis/sapReferenceApi";
 import { authApi } from "./apis/authApi";
 import { billOfMaterialsApi } from "./apis/billOfMaterialsApi";
 import { bomAdjustmentApi } from "./apis/bomAdjustmentApi";
@@ -62,6 +63,7 @@ export const store = configureStore({
     [semiFinishedApi.reducerPath]: semiFinishedApi.reducer,
     [designApi.reducerPath]: designApi.reducer,
     [designCodeApi.reducerPath]: designCodeApi.reducer,
+    [sapReferenceApi.reducerPath]: sapReferenceApi.reducer,
     [authApi.reducerPath]: authApi.reducer,
     [billOfMaterialsApi.reducerPath]: billOfMaterialsApi.reducer,
     [bomAdjustmentApi.reducerPath]: bomAdjustmentApi.reducer,
@@ -78,6 +80,7 @@ export const store = configureStore({
       .concat(semiFinishedApi.middleware)
       .concat(designApi.middleware)
       .concat(designCodeApi.middleware)
+      .concat(sapReferenceApi.middleware)
       .concat(authApi.middleware)
       .concat(billOfMaterialsApi.middleware)
       .concat(bomAdjustmentApi.middleware),
