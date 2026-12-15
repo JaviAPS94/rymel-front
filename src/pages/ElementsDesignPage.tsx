@@ -59,12 +59,14 @@ import {
   ClipboardList,
   DollarSign,
   FileText,
+  Package,
   PenTool,
   Plus,
   Save,
 } from "lucide-react";
 import InstructionsModal from "../components/design/InstructionsModal";
 import BomSummaryTab from "../components/design/bom/BomSummaryTab";
+import ItemsTab from "../components/design/items/ItemsTab";
 import {
   PageHeader,
   HeaderChip,
@@ -1058,6 +1060,12 @@ const ElementsDesignPage = () => {
           )}
         </>
       ),
+    },
+    {
+      id: "items",
+      label: "ÍTEMS",
+      icon: <Package className="h-4 w-4" />,
+      content: <ItemsTab designId={designId ?? createdDesignId} />,
     },
     {
       id: "bom",
