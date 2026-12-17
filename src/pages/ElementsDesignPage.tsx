@@ -100,6 +100,7 @@ const ElementsDesignPage = () => {
     [],
   );
   const [showSpreadSheet, setShowSpreadSheet] = useState(true);
+  const [itemsOpened, setItemsOpened] = useState(false);
   const { alert, showAlert, hideAlert } = useAlert();
   const [newSelectedElements, setNewSelectedElements] = useState<
     ElementResponse[]
@@ -1065,7 +1066,8 @@ const ElementsDesignPage = () => {
       id: "items",
       label: "ÍTEMS",
       icon: <Package className="h-4 w-4" />,
-      content: <ItemsTab designId={designId ?? createdDesignId} />,
+      // Se monta la primera vez que se abre: consulta Siesa por cada elemento.
+      content: itemsOpened ? <ItemsTab designId={designId ?? createdDesignId} /> : null,
     },
     {
       id: "bom",
@@ -1234,7 +1236,12 @@ const ElementsDesignPage = () => {
               Guardar
             </Button>
           </div>
-          <Tabs items={tabsElements} defaultValue="design" className="p-6" />
+          <Tabs
+            items={tabsElements}
+            defaultValue="design"
+            className="p-6"
+            onValueChange={(id) => id === "items" && setItemsOpened(true)}
+          />
         </section>
       </Page>
       {showErrorAlert && (

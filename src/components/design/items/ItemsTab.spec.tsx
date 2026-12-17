@@ -8,12 +8,18 @@ const api = vi.hoisted(() => ({
   refetch: vi.fn(),
   register: vi.fn(),
   refresh: vi.fn(),
+  planPreview: vi.fn(),
+  registerPlan: vi.fn(),
+  refreshPlan: vi.fn(),
 }));
 
 vi.mock("../../../store/apis/siesaApi", () => ({
   useGetGeneralPreviewQuery: (designId: number) => ({ ...api.preview(designId), refetch: api.refetch }),
   useRegisterGeneralMutation: () => [(args: unknown) => ({ unwrap: () => api.register(args) }), { isLoading: false }],
   useRefreshGeneralMutation: () => [(args: unknown) => ({ unwrap: () => api.refresh(args) }), { isLoading: false }],
+  useGetPlanPreviewQuery: (args: unknown) => api.planPreview(args),
+  useRegisterPlanMutation: () => [(args: unknown) => ({ unwrap: () => api.registerPlan(args) }), { isLoading: false }],
+  useRefreshPlanMutation: () => [(args: unknown) => ({ unwrap: () => api.refreshPlan(args) }), { isLoading: false }],
 }));
 
 import ItemsTab from "./ItemsTab";
@@ -43,6 +49,7 @@ const registerButton = () => within(card()).getByRole("button", { name: "Matricu
 
 beforeEach(() => {
   Object.values(api).forEach((fn) => fn.mockReset());
+  api.planPreview.mockReturnValue({ data: [], isLoading: false, isFetching: false, error: undefined });
 });
 
 describe("Pestaña ÍTEMS", () => {
@@ -52,7 +59,13 @@ describe("Pestaña ÍTEMS", () => {
     expect(api.preview).not.toHaveBeenCalled();
   });
 
-  it("muestra las subpestañas; solo General tiene contenido", () => {
+  it("solo carga la subpestaña abierta", () => {
+    showing([item()]);
+    render(<ItemsTab designId={29} />);
+    expect(api.planPreview).not.toHaveBeenCalled();
+  });
+
+  it("muestra las cuatro subpestañas", () => {
     showing([item()]);
     render(<ItemsTab designId={29} />);
     expect(screen.getByRole("tab", { name: "General" })).toBeTruthy();
@@ -171,5 +184,116 @@ describe("Pestaña ÍTEMS", () => {
     expect(within(card()).getByText("Enviado desde el diseño 28 por ana@rymel.com.")).toBeTruthy();
     fireEvent.click(within(card()).getByRole("button", { name: "Actualizar estado" }));
     await waitFor(() => expect(api.refresh).toHaveBeenCalledWith({ designId: 29, elementId: 3051 }));
+  });
+});
+
+describe("Subpestañas Parámetros, Criterios y Descripciones técnicas", () => {
+  const PARAMS_ROWS = [
+    { key: "referencia", label: "Referencia SAP", value: "1-25-220-120-CV-CT-NTCA-CO-ST", origin: "Referencia SAP", problem: null, provisional: false },
+    { key: "unidadVenta", label: "Unidad de venta", value: "UND", origin: "Fijo", problem: null, provisional: false },
+    { key: "bodegaAsignacion", label: "Bodega de asignación", value: "RCAL", origin: "Fijo", problem: null, provisional: false },
+  ];
+  const planItem = (overrides: object = {}) => ({
+    elementId: 3051, plan: "parametros", reference: "1-25-220-120-CV-CT-NTCA-CO-ST", rows: PARAMS_ROWS, problems: [],
+    state: { state: "AVAILABLE" }, lastRegistration: null, canRegister: true, canResend: false, provisionalCount: 0, ...overrides,
+  });
+  const openTab = (name: string, items: object[]) => {
+    showing([item()]);
+    api.planPreview.mockReturnValue({ data: items, isLoading: false, isFetching: false, error: undefined });
+    render(<ItemsTab designId={29} />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name }));
+    fireEvent.click(screen.getByRole("tab", { name }));
+  };
+  const planCard = (label: string) => screen.getByRole("region", { name: `${label} del elemento 3051` });
+
+  it("Parámetros: filas con su origen y Matricular con confirmación", async () => {
+    api.registerPlan.mockResolvedValue({
+      item: planItem({ state: { state: "PENDING", apiRecordId: 21 }, canRegister: false }),
+      outcome: { outcome: "REGISTERED", apiRecordId: 21, status: "Pendiente", warnings: [], duplicateFileWarning: false, location: null },
+    });
+    openTab("Parámetros", [planItem()]);
+    const card = await screen.findByRole("region", { name: "Parámetros del elemento 3051" });
+    expect(within(card).getByTestId("plan-row-3051-bodegaAsignacion").textContent).toContain("RCAL");
+    expect(within(card).getByTestId("plan-row-3051-bodegaAsignacion").textContent).toContain("Fijo");
+    expect(api.planPreview).toHaveBeenCalledWith({ designId: 29, plan: "parametros" });
+
+    fireEvent.click(within(card).getByRole("button", { name: "Matricular" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Matricular" }));
+    await waitFor(() => expect(api.registerPlan).toHaveBeenCalledWith({ designId: 29, elementId: 3051, plan: "parametros", resend: false }));
+    expect(await within(planCard("Parámetros")).findByText("Matriculado: registro 21 en la API, pendiente de generarse")).toBeTruthy();
+  });
+
+  it("sin General: bloqueado con «Matricula primero el General»", async () => {
+    openTab("Parámetros", [planItem({ state: { state: "BLOCKED", reason: "NO_GENERAL", message: "Matricula primero el General" }, canRegister: false })]);
+    const card = await screen.findByRole("region", { name: "Parámetros del elemento 3051" });
+    expect(within(card).getByText("Matricula primero el General")).toBeTruthy();
+    expect((within(card).getByRole("button", { name: "Matricular" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("Criterios: plan sin equivalencia marcado y problemas del tipo", async () => {
+    openTab("Criterios", [
+      planItem({
+        plan: "criterios",
+        rows: [
+          PARAMS_ROWS[0],
+          { key: "plan-11", label: "11 · Voltajes primarios del TD", value: null, origin: "Voltaje Primario [V]: 220", problem: "Agrega la equivalencia de 220 para el plan 11 en el admin", provisional: false },
+        ],
+        problems: ["11 · Voltajes primarios del TD: Agrega la equivalencia de 220 para el plan 11 en el admin"],
+        canRegister: false,
+      }),
+    ]);
+    const card = await screen.findByRole("region", { name: "Criterios del elemento 3051" });
+    expect(within(card).getByText("Agrega la equivalencia de 220 para el plan 11 en el admin")).toBeTruthy();
+    expect(within(card).getByText("Faltan datos para matricular")).toBeTruthy();
+  });
+
+  it("Criterios: tipo sin criterios configurados", async () => {
+    openTab("Criterios", [planItem({ plan: "criterios", rows: [PARAMS_ROWS[0]], problems: ["Configura los criterios de Siesa del tipo Transformador en el admin"], canRegister: false })]);
+    const card = await screen.findByRole("region", { name: "Criterios del elemento 3051" });
+    expect(within(card).getByText("Configura los criterios de Siesa del tipo Transformador en el admin")).toBeTruthy();
+  });
+
+  it("Descripciones técnicas: provisionales marcados y advertidos al confirmar", async () => {
+    openTab("Descripciones técnicas", [
+      planItem({
+        plan: "descripciones-tecnicas",
+        rows: [
+          PARAMS_ROWS[0],
+          { key: "Fases", label: "Fases", value: "1", origin: "Referencia SAP", problem: null, provisional: false },
+          { key: "Familia", label: "Familia", value: "9.24", origin: "Provisional (guía)", problem: null, provisional: true },
+        ],
+        provisionalCount: 1,
+      }),
+    ]);
+    const card = await screen.findByRole("region", { name: "Descripciones técnicas del elemento 3051" });
+    expect(within(within(card).getByTestId("plan-row-3051-Familia")).getByText("Provisional (guía)")).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: "Matricular" }));
+    expect(within(screen.getByRole("dialog")).getByText(/Se enviarán 1 valores provisionales de la guía/)).toBeTruthy();
+  });
+
+  it("por verificar: reenviar pide confirmación y manda resend", async () => {
+    api.registerPlan.mockResolvedValue({ item: planItem({ state: { state: "PENDING", apiRecordId: 21 }, canRegister: false }), outcome: { outcome: "LINKED", apiRecordId: 21 } });
+    openTab("Parámetros", [planItem({ state: { state: "UNVERIFIED", message: "No se sabe si la API recibió el último envío." }, canRegister: false, canResend: true })]);
+    const card = await screen.findByRole("region", { name: "Parámetros del elemento 3051" });
+    fireEvent.click(within(card).getByRole("button", { name: "Reenviar para verificar" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/si ya se había generado, se registra otra vez/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reenviar" }));
+    await waitFor(() => expect(api.registerPlan).toHaveBeenCalledWith({ designId: 29, elementId: 3051, plan: "parametros", resend: true }));
+  });
+
+  it("enviado: «Actualizar estado» consulta el registro", async () => {
+    api.refreshPlan.mockResolvedValue(planItem());
+    openTab("Parámetros", [
+      planItem({
+        state: { state: "PENDING", apiRecordId: 21 },
+        canRegister: false,
+        lastRegistration: { id: 5, designId: 29, outcome: "REGISTERED", apiRecordId: 21, status: "Pendiente", flatFile: null, warnings: [], createdBy: "ana", createdAt: "2026-12-16" },
+      }),
+    ]);
+    const card = await screen.findByRole("region", { name: "Parámetros del elemento 3051" });
+    expect(within(card).getByText("Registro 21 en la API.")).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: "Actualizar estado" }));
+    await waitFor(() => expect(api.refreshPlan).toHaveBeenCalledWith({ designId: 29, elementId: 3051, plan: "parametros" }));
   });
 });

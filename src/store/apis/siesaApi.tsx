@@ -65,6 +65,8 @@ export type RegisterOutcome =
       status: string;
       warnings: string[];
       duplicateFileWarning: boolean;
+      /** La API avisó que no hay un General registrado para la referencia. */
+      noGeneralWarning?: boolean;
       location: string | null;
     }
   | { outcome: "LINKED"; apiRecordId: number }
@@ -85,6 +87,68 @@ export interface RegisterResult {
 
 type ElementArgs = { designId: number; elementId: number };
 
+// ------------------------------------------- Parámetros, Criterios y
+// Descripciones técnicas (change `siesa-item-plans`). Repiten los tipos de
+// `project-back/src/modules/siesa/siesa-plan.service.ts`.
+
+export type PlanSlug = "parametros" | "criterios" | "descripciones-tecnicas";
+
+export interface PlanRow {
+  key: string;
+  label: string;
+  value: string | null;
+  origin: string;
+  problem: string | null;
+  provisional: boolean;
+}
+
+export type PlanState =
+  | {
+      state: "BLOCKED";
+      reason: "NO_GENERAL" | "GENERAL_UNVERIFIED" | "EXTERNAL_ITEM";
+      message: string;
+    }
+  | { state: "AVAILABLE" }
+  | { state: "REJECTED"; message: string }
+  | { state: "PENDING"; apiRecordId: number | null }
+  | { state: "GENERATED"; apiRecordId: number | null; flatFile: string | null }
+  | { state: "UNVERIFIED"; message: string };
+
+export interface PlanItemPreview {
+  elementId: number;
+  plan: PlanSlug;
+  reference: string | null;
+  rows: PlanRow[];
+  problems: string[];
+  state: PlanState;
+  lastRegistration: {
+    id: number;
+    designId: number;
+    outcome: "REGISTERED" | "LINKED" | "REJECTED" | "UNKNOWN";
+    apiRecordId: number | null;
+    status: string | null;
+    flatFile: string | null;
+    warnings: string[];
+    createdBy: string | null;
+    createdAt: string;
+  } | null;
+  canRegister: boolean;
+  canResend: boolean;
+  provisionalCount: number;
+}
+
+export interface PlanRegisterResult {
+  item: PlanItemPreview;
+  outcome: RegisterOutcome;
+}
+
+type PlanArgs = { designId: number; plan: PlanSlug };
+type PlanElementArgs = PlanArgs & { elementId: number };
+const planTag = (designId: number, plan: PlanSlug) => ({
+  type: "SiesaPlan" as const,
+  id: `${designId}-${plan}`,
+});
+
 const siesaApi = createApi({
   reducerPath: "siesaApi",
   baseQuery: fetchBaseQuery({
@@ -95,7 +159,7 @@ const siesaApi = createApi({
       return headers;
     },
   }),
-  tagTypes: ["SiesaGeneral"],
+  tagTypes: ["SiesaGeneral", "SiesaPlan"],
   endpoints: (builder) => ({
     getGeneralPreview: builder.query<GeneralItemPreview[], number>({
       query: (designId) => `/design/${designId}/siesa/general`,
@@ -106,21 +170,66 @@ const siesaApi = createApi({
         url: `/design/${designId}/elements/${elementId}/siesa/general`,
         method: "POST",
       }),
-      invalidatesTags: (_result, _error, { designId }) => [{ type: "SiesaGeneral", id: designId }],
+      // Matricular el General cambia el requisito de los demás planos.
+      invalidatesTags: (_result, _error, { designId }) => [
+        { type: "SiesaGeneral", id: designId },
+        "SiesaPlan",
+      ],
     }),
     refreshGeneral: builder.mutation<GeneralItemPreview, ElementArgs>({
       query: ({ designId, elementId }) => ({
         url: `/design/${designId}/elements/${elementId}/siesa/general/refresh`,
         method: "POST",
       }),
-      invalidatesTags: (_result, _error, { designId }) => [{ type: "SiesaGeneral", id: designId }],
+      invalidatesTags: (_result, _error, { designId }) => [
+        { type: "SiesaGeneral", id: designId },
+        "SiesaPlan",
+      ],
+    }),
+    getPlanPreview: builder.query<PlanItemPreview[], PlanArgs>({
+      query: ({ designId, plan }) => `/design/${designId}/siesa/${plan}`,
+      providesTags: (_result, _error, { designId, plan }) => [planTag(designId, plan)],
+    }),
+    registerPlan: builder.mutation<PlanRegisterResult, PlanElementArgs & { resend?: boolean }>({
+      query: ({ designId, elementId, plan, resend }) => ({
+        url: `/design/${designId}/elements/${elementId}/siesa/${plan}`,
+        method: "POST",
+        body: resend ? { resend: true } : {},
+      }),
+      invalidatesTags: (_result, _error, { designId, plan }) => [planTag(designId, plan)],
+      // El estado nuevo se ve en el acto, sin esperar a que vuelva a cargar la vista previa.
+      onQueryStarted: async ({ designId, plan }, { dispatch, queryFulfilled }) => {
+        const { data } = await queryFulfilled.catch(() => ({ data: null }));
+        if (data) dispatch(replacePlanItem(designId, plan, data.item));
+      },
+    }),
+    refreshPlan: builder.mutation<PlanItemPreview, PlanElementArgs>({
+      query: ({ designId, elementId, plan }) => ({
+        url: `/design/${designId}/elements/${elementId}/siesa/${plan}/refresh`,
+        method: "POST",
+      }),
+      invalidatesTags: (_result, _error, { designId, plan }) => [planTag(designId, plan)],
+      onQueryStarted: async ({ designId, plan }, { dispatch, queryFulfilled }) => {
+        const { data } = await queryFulfilled.catch(() => ({ data: null }));
+        if (data) dispatch(replacePlanItem(designId, plan, data));
+      },
     }),
   }),
 });
+
+/** Reemplaza el ítem de un elemento en la vista previa ya cargada de un plano. */
+const replacePlanItem = (designId: number, plan: PlanSlug, item: PlanItemPreview) =>
+  siesaApi.util.updateQueryData("getPlanPreview", { designId, plan }, (draft) => {
+    const index = draft.findIndex((candidate) => candidate.elementId === item.elementId);
+    if (index >= 0) draft[index] = item;
+  });
 
 export const {
   useGetGeneralPreviewQuery,
   useRegisterGeneralMutation,
   useRefreshGeneralMutation,
+  useGetPlanPreviewQuery,
+  useRegisterPlanMutation,
+  useRefreshPlanMutation,
 } = siesaApi;
 export { siesaApi };
