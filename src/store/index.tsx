@@ -15,6 +15,7 @@ import { sapReferenceApi } from "./apis/sapReferenceApi";
 import { authApi } from "./apis/authApi";
 import { billOfMaterialsApi } from "./apis/billOfMaterialsApi";
 import { bomAdjustmentApi } from "./apis/bomAdjustmentApi";
+import { siesaApi } from "./apis/siesaApi";
 
 let isRedirecting = false;
 
@@ -67,6 +68,7 @@ export const store = configureStore({
     [authApi.reducerPath]: authApi.reducer,
     [billOfMaterialsApi.reducerPath]: billOfMaterialsApi.reducer,
     [bomAdjustmentApi.reducerPath]: bomAdjustmentApi.reducer,
+    [siesaApi.reducerPath]: siesaApi.reducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware()
@@ -83,7 +85,8 @@ export const store = configureStore({
       .concat(sapReferenceApi.middleware)
       .concat(authApi.middleware)
       .concat(billOfMaterialsApi.middleware)
-      .concat(bomAdjustmentApi.middleware),
+      .concat(bomAdjustmentApi.middleware)
+      .concat(siesaApi.middleware),
 });
 
 setupListeners(store.dispatch);
