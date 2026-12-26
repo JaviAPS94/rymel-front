@@ -896,14 +896,14 @@ const ElementForm = ({
           </button>
         </div>
       )}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 min-[1920px]:grid-cols-4 gap-6">
         {formData.customFields.map(
           (field, index) =>
             field.key != "specification" && (
               <div
                 key={index}
                 className={
-                  field.type === "object" ? "col-span-2" : "col-span-1"
+                  field.type === "object" ? "col-span-full" : "col-span-1"
                 }
               >
                 <div className="mb-1 flex items-center">
