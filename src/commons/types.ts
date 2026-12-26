@@ -136,7 +136,8 @@ export type NumberValidations = {
 export type StringValidations = {
   minLength?: number;
   maxLength?: number;
-  pattern?: RegExp;
+  /** Llega de la base como texto; se acepta también una expresión ya armada. */
+  pattern?: RegExp | string;
   group?: string[];
 };
 

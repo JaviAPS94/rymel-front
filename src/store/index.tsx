@@ -111,6 +111,7 @@ export {
   useGetSubTypesWithFieldsByTypeQuery,
   useGetSubTypeByIdQuery,
   useGetAllSubTypesQuery,
+  useGetSuggestedAccessoriesQuery,
 } from "./apis/subTypeApi";
 export { useGetAccesoriesByNameMutation } from "./apis/accesoryApi";
 export { useGetSemiFinishedQuery } from "./apis/semiFinishedApi";
