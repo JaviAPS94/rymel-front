@@ -4,7 +4,7 @@ import {
   labelClass,
   sectionTitleClass,
 } from "../core/styles";
-import { JSX, useEffect, useState } from "react";
+import { JSX, useEffect, useRef, useState } from "react";
 import {
   toCamelCase,
   validateNumberField,
@@ -16,6 +16,7 @@ import AccesoriesTable from "./AccesoriesTable";
 import {
   addAccessoriesToElements,
   pickAccessories,
+  withSuggestedAccessories,
 } from "./accessoryAssignment";
 import {
   Accessory,
@@ -37,7 +38,11 @@ import Stepper from "../core/Stepper";
 import YesNoRadio from "../core/YesNoRadio";
 import CheckboxList from "../core/CheckboxList";
 import { Modal } from "../core/Modal";
-import { AppDispatch, subTypeApi } from "../../store";
+import {
+  AppDispatch,
+  subTypeApi,
+  useGetSuggestedAccessoriesQuery,
+} from "../../store";
 import { useDispatch } from "react-redux";
 import { FileUpload } from "../core/FileUpload";
 import { useAlert } from "../../hooks/useAlert";
@@ -83,6 +88,7 @@ const ElementForm = ({
   handleResetStatesAfterUpdateElementNorm,
   normData,
   subTypeId,
+  subTypes,
 }: ElementFormProps) => {
   const [modalIsOpen, setModalIsOpen] = useState(false);
   const [accessoryModalIsOpen, setAccessoryModalIsOpen] = useState(false);
@@ -129,6 +135,19 @@ const ElementForm = ({
   const [answerContinueAField, setAnswerContinueField] = useState<string>("no");
   const [matchedElements, setMatchedElements] = useState<MatchedElement[]>([]);
   const { alert, showAlert, hideAlert } = useAlert();
+
+  // Accesorios sugeridos del subtipo: solo para un elemento nuevo. Se pide de
+  // nuevo cada vez, por si el administrador los cambió.
+  const isNewElement = editingElement === null;
+  const suggestedQuery = useGetSuggestedAccessoriesQuery(subTypeId ?? 0, {
+    skip: !isNewElement || !subTypeId,
+    refetchOnMountOrArgChange: true,
+  });
+  const suggestionsApplied = useRef(false);
+  const [suggestedNotice, setSuggestedNotice] = useState<{
+    tone: "info" | "warning";
+    text: string;
+  } | null>(null);
   const dispatch = useDispatch<AppDispatch>();
 
   useEffect(() => {
@@ -177,6 +196,8 @@ const ElementForm = ({
 
     if (editingElement === null) {
       initializeCustomFields();
+      // Los campos se reiniciaron: hay que volver a sumar los sugeridos.
+      suggestionsApplied.current = false;
     } else {
       const currentElement = normData.elements[editingElement];
       const currentValues = currentElement.values;
@@ -195,6 +216,46 @@ const ElementForm = ({
       }
     }
   }, [baseFieldsValue, editingElement]);
+
+  useEffect(() => {
+    if (!isNewElement || suggestionsApplied.current) return;
+    if (suggestedQuery.isError) {
+      suggestionsApplied.current = true;
+      setSuggestedNotice({
+        tone: "warning",
+        text: "No se pudieron cargar los accesorios sugeridos del subtipo. Puedes agregarlos a mano.",
+      });
+      return;
+    }
+    if (!suggestedQuery.isSuccess || suggestedQuery.isFetching) return;
+    suggestionsApplied.current = true;
+    const suggested = suggestedQuery.data ?? [];
+    if (suggested.length === 0) {
+      setSuggestedNotice(null);
+      return;
+    }
+    setFormData((prevData) => ({
+      ...prevData,
+      customFields: withSuggestedAccessories(prevData.customFields, suggested),
+    }));
+    const subTypeName =
+      subTypes?.find((subType) => subType.id === subTypeId)?.name ?? "el subtipo";
+    setSuggestedNotice({
+      tone: "info",
+      text: `Se precargaron ${suggested.length} ${
+        suggested.length === 1 ? "accesorio sugerido" : "accesorios sugeridos"
+      } de ${subTypeName}. Puedes quitarlos, cambiar su cantidad o agregar otros.`,
+    });
+  }, [
+    isNewElement,
+    suggestedQuery.isSuccess,
+    suggestedQuery.isError,
+    suggestedQuery.isFetching,
+    suggestedQuery.data,
+    baseFieldsValue,
+    subTypes,
+    subTypeId,
+  ]);
 
   const openModal = () => setModalIsOpen(true);
   const closeModal = () => setModalIsOpen(false);
@@ -815,14 +876,34 @@ const ElementForm = ({
           </Button>
         </div>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {suggestedNotice && (
+        <div
+          role="status"
+          className={`mb-5 flex items-start justify-between gap-3 rounded-md border px-4 py-3 text-sm ${
+            suggestedNotice.tone === "info"
+              ? "border-blue-200 bg-blue-50 text-blue-800"
+              : "border-amber-200 bg-amber-50 text-amber-800"
+          }`}
+        >
+          <span>{suggestedNotice.text}</span>
+          <button
+            type="button"
+            aria-label="Cerrar aviso"
+            onClick={() => setSuggestedNotice(null)}
+            className="shrink-0 opacity-70 hover:opacity-100"
+          >
+            <FaTimes />
+          </button>
+        </div>
+      )}
+      <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 min-[1920px]:grid-cols-4 gap-6">
         {formData.customFields.map(
           (field, index) =>
             field.key != "specification" && (
               <div
                 key={index}
                 className={
-                  field.type === "object" ? "col-span-2" : "col-span-1"
+                  field.type === "object" ? "col-span-full" : "col-span-1"
                 }
               >
                 <div className="mb-1 flex items-center">

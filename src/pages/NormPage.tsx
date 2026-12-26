@@ -207,7 +207,8 @@ const NormPage = () => {
         description="Primero los datos generales; después, los elementos de la norma."
         back={{ label: "Volver a normas", href: "/" }}
       />
-      <Page width={1040}>
+      {/* 1040 px como siempre; desde 2xl, el ancho común de la barra y la cabecera. */}
+      <Page className="max-w-[1040px] 2xl:max-w-[var(--rm-page-max,1280px)]">
         <NormForm
           countries={countries}
           types={types}

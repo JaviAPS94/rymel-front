@@ -1,6 +1,7 @@
 import { BiTrash } from "react-icons/bi";
 import { Accessory } from "../../commons/types";
 import { FormData } from "./ElementForm";
+import { accessoryKey, removeAccessory, setAccessoryQuantity } from "./accessoryAssignment";
 
 interface AccesoriesTableProps {
   accessories: Accessory[] | undefined;
@@ -13,47 +14,17 @@ const AccesoriesTable = ({
   setFormData,
   showDelete = false,
 }: AccesoriesTableProps) => {
-  const handleDeleteAccesoryById = (id: number) => {
+  const handleDeleteAccessory = (accessory: Accessory) =>
     setFormData?.((prevData) => ({
       ...prevData,
-      customFields: prevData.customFields
-        .map((field) =>
-          field.key === "accesories"
-            ? {
-                ...field,
-                value: Array.isArray(field.value)
-                  ? field.value.filter((accessory) => accessory.id !== id)
-                  : field.value,
-              }
-            : field,
-        )
-        .filter(
-          (field) =>
-            field.key !== "accesories" ||
-            (Array.isArray(field.value) && field.value.length > 0),
-        ),
+      customFields: removeAccessory(prevData.customFields, accessory),
     }));
-  };
 
-  const handleValueChange = (id: number, newValue: number) => {
+  const handleValueChange = (accessory: Accessory, newValue: number) =>
     setFormData?.((prevData) => ({
       ...prevData,
-      customFields: prevData.customFields.map((field) =>
-        field.key === "accesories"
-          ? {
-              ...field,
-              value: Array.isArray(field.value)
-                ? field.value.map((accessory) =>
-                    accessory.id === id
-                      ? { ...accessory, value: newValue }
-                      : accessory,
-                  )
-                : field.value,
-            }
-          : field,
-      ),
+      customFields: setAccessoryQuantity(prevData.customFields, accessory, newValue),
     }));
-  };
 
   return (
     <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white">
@@ -73,7 +44,7 @@ const AccesoriesTable = ({
         </thead>
         <tbody className="divide-y divide-gray-100">
           {accessories?.map((accessory) => (
-            <tr key={accessory.id}>
+            <tr key={accessoryKey(accessory)}>
               <td className="px-4 py-3">{accessory.id}</td>
               <td className="px-4 py-3">{accessory.description}</td>
               <td className="px-4 py-3">{accessory.reference}</td>
@@ -86,7 +57,7 @@ const AccesoriesTable = ({
                     step="any"
                     value={accessory.value ?? 1}
                     onChange={(e) =>
-                      handleValueChange(accessory.id, Number(e.target.value))
+                      handleValueChange(accessory, Number(e.target.value))
                     }
                     className="w-20 rounded-md border border-gray-300 px-2 py-1 focus:outline-none focus:ring-2 focus:ring-rymel-blue"
                   />
@@ -100,8 +71,8 @@ const AccesoriesTable = ({
                   <button
                     type="button"
                     title="Quitar accesorio"
-                    aria-label={`Quitar accesorio ${accessory.description}`}
-                    onClick={() => handleDeleteAccesoryById(accessory.id)}
+                    aria-label={`Quitar accesorio ${accessory.description}${accessory.semiFinished ? ` de ${accessory.semiFinished.name}` : ""}`}
+                    onClick={() => handleDeleteAccessory(accessory)}
                     className="rounded p-1.5 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600"
                   >
                     <BiTrash className="h-4 w-4" />

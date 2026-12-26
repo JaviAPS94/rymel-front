@@ -1,5 +1,5 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
-import { SubType } from "../../commons/types";
+import { Accessory, SubType } from "../../commons/types";
 
 const subTypeApi = createApi({
   reducerPath: "subTypeApi",
@@ -26,6 +26,16 @@ const subTypeApi = createApi({
         method: "GET",
       }),
     }),
+    /**
+     * Accesorios sugeridos del subtipo, que define el administrador, con la
+     * misma forma que guarda la norma en `accesories`.
+     */
+    getSuggestedAccessories: builder.query<Accessory[], number>({
+      query: (subTypeId: number) => ({
+        url: `/sub-type/${subTypeId}/accessories`,
+        method: "GET",
+      }),
+    }),
     getAllSubTypes: builder.query<SubType[], void>({
       query: () => ({
         url: `/sub-type/all`,
@@ -39,5 +49,6 @@ export const {
   useGetSubTypesWithFieldsByTypeQuery,
   useGetSubTypeByIdQuery,
   useGetAllSubTypesQuery,
+  useGetSuggestedAccessoriesQuery,
 } = subTypeApi;
 export { subTypeApi };

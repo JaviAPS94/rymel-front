@@ -54,6 +54,21 @@ const validateNumberField = (
   return errors;
 };
 
+/**
+ * El patrón de un campo como expresión regular. El administrador lo guarda
+ * como texto, así que hay que compilarlo; uno inválido o vacío no valida nada
+ * en vez de romper el formulario.
+ */
+const toPattern = (pattern: RegExp | string | undefined): RegExp | null => {
+  if (pattern instanceof RegExp) return pattern;
+  if (typeof pattern !== "string" || pattern === "") return null;
+  try {
+    return new RegExp(pattern);
+  } catch {
+    return null;
+  }
+};
+
 const validateStringField = (
   fieldName: string,
   fieldValue: string,
@@ -71,7 +86,8 @@ const validateStringField = (
       `${fieldName} no debe tener más de ${validations.maxLength} caracteres.`
     );
   }
-  if (validations.pattern && !validations.pattern.test(fieldValue)) {
+  const pattern = toPattern(validations.pattern);
+  if (pattern && !pattern.test(fieldValue)) {
     errors.push(`${fieldName} no esta dentro de los valores permitidos.`);
   }
   if (validations.group && !validations.group.includes(fieldValue)) {
@@ -124,6 +140,7 @@ export {
   toCamelCase,
   validateNumberField,
   validateStringField,
+  toPattern,
   urlToFile,
   parseElementValues,
 };
