@@ -31,8 +31,16 @@ import {
   SubType,
 } from "../../commons/types";
 import Button from "../core/Button";
-import { FaPlus, FaTimes } from "react-icons/fa";
+import { FaPlus, FaRegCopy, FaTimes } from "react-icons/fa";
 import SemiFinished from "./SemiFinished";
+import LoadSubTypeStructureModal, {
+  type LoadedStructure,
+} from "./LoadSubTypeStructureModal";
+import {
+  accessoriesOf,
+  hasEnteredData,
+  loadStructure,
+} from "./subTypeStructure";
 import { Select as UISelect } from "@rymel/ui";
 import RadioGroup, { RadioOption } from "../core/RadioGroup";
 import { SpecificationEnum } from "../../commons/enums";
@@ -82,6 +90,8 @@ interface ElementFormProps {
   /** Subtipo elegido para un elemento nuevo. */
   subTypeId?: number;
   subTypes: SubType[] | undefined;
+  /** Tipo elegido para un elemento nuevo. */
+  typeId?: number;
 }
 
 const specificationOptions: RadioOption[] = [
@@ -97,6 +107,7 @@ const ElementForm = ({
   normData,
   subTypeId,
   subTypes,
+  typeId,
 }: ElementFormProps) => {
   const [modalIsOpen, setModalIsOpen] = useState(false);
   const [accessoryModalIsOpen, setAccessoryModalIsOpen] = useState(false);
@@ -162,6 +173,10 @@ const ElementForm = ({
     refetchOnMountOrArgChange: true,
   });
   const suggestionsApplied = useRef(false);
+  // Los accesorios que se precargaron: si siguen igual, cargar otra
+  // estructura no pide confirmación.
+  const baselineAccessories = useRef<Accessory[]>([]);
+  const [loadStructureOpen, setLoadStructureOpen] = useState(false);
   const [suggestedNotice, setSuggestedNotice] = useState<{
     tone: "info" | "warning";
     text: string;
@@ -210,9 +225,11 @@ const ElementForm = ({
       initializeCustomFields();
       // Los campos se reiniciaron: hay que volver a sumar los sugeridos.
       suggestionsApplied.current = false;
+      baselineAccessories.current = [];
     } else {
       const currentElement = normData.elements[editingElement];
       const currentValues = currentElement.values;
+      baselineAccessories.current = accessoriesOf(currentValues);
       setFormData((prevData) => ({
         ...prevData,
         // Los valores guardados no traen opciones ni valor por defecto, ni los
@@ -244,6 +261,7 @@ const ElementForm = ({
     if (!suggestedQuery.isSuccess || suggestedQuery.isFetching) return;
     suggestionsApplied.current = true;
     const suggested = suggestedQuery.data ?? [];
+    baselineAccessories.current = suggested;
     if (suggested.length === 0) {
       setSuggestedNotice(null);
       return;
@@ -270,6 +288,32 @@ const ElementForm = ({
     subTypes,
     subTypeId,
   ]);
+
+  // El subtipo del elemento: el que define su referencia SAP y su descripción.
+  const ownSubTypeName =
+    editingElement !== null
+      ? (normData.elements[editingElement]?.subTypeName ?? "su subtipo")
+      : (subTypes?.find((subType) => subType.id === subTypeId)?.name ??
+        "su subtipo");
+
+  const applyStructure = ({ subTypeName, base, suggested }: LoadedStructure) => {
+    setFormData((prevData) => ({
+      ...prevData,
+      customFields: loadStructure(prevData.customFields, base, suggested),
+    }));
+    baselineAccessories.current = suggested;
+    setErrors({});
+    setLoadStructureOpen(false);
+    const fieldCount = Object.keys(base).length;
+    setSuggestedNotice({
+      tone: "info",
+      text: `Se cargó la estructura de ${subTypeName}: ${fieldCount} ${
+        fieldCount === 1 ? "campo" : "campos"
+      } y ${suggested.length} ${
+        suggested.length === 1 ? "accesorio sugerido" : "accesorios sugeridos"
+      }. El elemento sigue siendo ${ownSubTypeName}: su referencia SAP y su descripción usan la estructura de ${ownSubTypeName}.`,
+    });
+  };
 
   const openModal = () => setModalIsOpen(true);
   const closeModal = () => setModalIsOpen(false);
@@ -884,7 +928,14 @@ const ElementForm = ({
     <div className="rounded-lg border border-gray-200 bg-gray-50 p-5">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h2 className={sectionTitleClass}>Información del elemento</h2>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            base
+            onClick={() => setLoadStructureOpen(true)}
+            icon={<FaRegCopy />}
+          >
+            Cargar de otro subtipo
+          </Button>
           <Button base onClick={toogleAccessoryModal} icon={<FaPlus />}>
             Agregar accesorio
           </Button>
@@ -893,6 +944,27 @@ const ElementForm = ({
           </Button>
         </div>
       </div>
+      {loadStructureOpen && (
+        <LoadSubTypeStructureModal
+          onClose={() => setLoadStructureOpen(false)}
+          typeId={
+            editingElement !== null
+              ? (normData.elements[editingElement]?.type ?? typeId)
+              : typeId
+          }
+          subTypeId={
+            editingElement !== null
+              ? normData.elements[editingElement]?.subType
+              : subTypeId
+          }
+          accessoryCount={accessoriesOf(formData.customFields).length}
+          hasData={hasEnteredData(
+            formData.customFields,
+            baselineAccessories.current,
+          )}
+          onLoad={applyStructure}
+        />
+      )}
       {suggestedNotice && (
         <div
           role="status"
