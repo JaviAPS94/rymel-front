@@ -11,6 +11,7 @@ export const ORIGIN_LABEL: Record<FieldOrigin, string> = {
   NORMA: "Norma",
   DISEÑO: "Diseño",
   TIPO: "Tipo",
+  API: "Lo pone la API",
 };
 
 /** Cómo se muestra el estado en Siesa de un elemento. */

@@ -9,6 +9,7 @@ import type { Accessory, SubType } from "../../commons/types";
 import type { NormData } from "../../pages/NormPage";
 
 const state = vi.hoisted(() => ({
+  editBase: undefined as Record<string, unknown> | undefined,
   editingElement: null as number | null,
   suggested: vi.fn(),
 }));
@@ -17,6 +18,8 @@ vi.mock("../../store", () => ({
   useGetSuggestedAccessoriesQuery: (id: number, options: { skip?: boolean }) =>
     options.skip ? { isSuccess: false, isError: false, isFetching: false } : state.suggested(id),
   subTypeApi: { endpoints: { getSubTypeById: { initiate: vi.fn() } } },
+  useGetSubTypeByIdQuery: (_id: number, options: { skip?: boolean }) =>
+    options.skip ? {} : { data: { field: { base: state.editBase } } },
 }));
 vi.mock("react-redux", () => ({ useDispatch: () => vi.fn() }));
 vi.mock("../../hooks/useNorm", () => ({

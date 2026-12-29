@@ -379,6 +379,7 @@ const NormForm = ({
               normData={formData}
               subTypeId={selectedSubType ? Number(selectedSubType) : undefined}
               subTypes={subTypes}
+              typeId={selectedType}
             />
           )}
         </div>

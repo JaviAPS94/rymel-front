@@ -60,9 +60,9 @@ export const sameAccessory = (a: Accessory, b: Accessory): boolean =>
 export const accessoryKey = (accessory: Accessory): string =>
   `${accessory.id}-${accessory.semiFinished?.id ?? "sin"}`;
 
-const ACCESSORIES_KEY = "accesories";
+export const ACCESSORIES_KEY = "accesories";
 
-const accessoriesField = (value: Accessory[]): ElementValue => ({
+export const accessoriesField = (value: Accessory[]): ElementValue => ({
   key: ACCESSORIES_KEY,
   name: "Accesorios",
   sapReference: false,

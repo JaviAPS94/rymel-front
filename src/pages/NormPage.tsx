@@ -24,6 +24,10 @@ export interface ElementValue {
   sapReference: boolean;
   validations: Record<string, unknown>;
   descriptionInfo: string;
+  /** Solo en un campo de selección, y solo en pantalla: no se guarda. */
+  options?: { label: string; value: string }[];
+  /** Valor por defecto de la definición, solo en pantalla: no se guarda. */
+  defaultValue?: unknown;
 }
 
 export interface NormElement {

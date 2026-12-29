@@ -1,3 +1,4 @@
+import { optionLabel } from "./selectField";
 import React, { useEffect, useState } from "react";
 import { NormData, NormElement } from "../../pages/NormPage";
 import Button from "../core/Button";
@@ -410,7 +411,9 @@ const NormInformation = ({
                         {element.values.map((value, vIndex) => (
                           <li key={vIndex}>
                             <span className="font-medium">{value.name}:</span>{" "}
-                            {renderValue(value.value, value.type)}
+                            {value.options?.length
+                              ? optionLabel(value.value, value.options)
+                              : renderValue(value.value, value.type)}
                             <span className="ml-2 text-xs text-gray-400">
                               ({value.type})
                             </span>

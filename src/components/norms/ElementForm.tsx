@@ -11,6 +11,12 @@ import {
   validateStringField,
 } from "../../commons/functions";
 import { ElementValue, NormData, NormElement } from "../../pages/NormPage";
+import {
+  fieldFromDefinition,
+  isDefault,
+  validateSelectField,
+  withDefinition,
+} from "./selectField";
 import Accesories from "./Accesories";
 import AccesoriesTable from "./AccesoriesTable";
 import {
@@ -25,8 +31,17 @@ import {
   SubType,
 } from "../../commons/types";
 import Button from "../core/Button";
-import { FaPlus, FaTimes } from "react-icons/fa";
+import { FaPlus, FaRegCopy, FaTimes } from "react-icons/fa";
 import SemiFinished from "./SemiFinished";
+import LoadSubTypeStructureModal, {
+  type LoadedStructure,
+} from "./LoadSubTypeStructureModal";
+import {
+  accessoriesOf,
+  hasEnteredData,
+  loadStructure,
+} from "./subTypeStructure";
+import { Select as UISelect } from "@rymel/ui";
 import RadioGroup, { RadioOption } from "../core/RadioGroup";
 import { SpecificationEnum } from "../../commons/enums";
 import SpecialSpecification from "./SpecialSpecification";
@@ -41,6 +56,7 @@ import { Modal } from "../core/Modal";
 import {
   AppDispatch,
   subTypeApi,
+  useGetSubTypeByIdQuery,
   useGetSuggestedAccessoriesQuery,
 } from "../../store";
 import { useDispatch } from "react-redux";
@@ -74,6 +90,8 @@ interface ElementFormProps {
   /** Subtipo elegido para un elemento nuevo. */
   subTypeId?: number;
   subTypes: SubType[] | undefined;
+  /** Tipo elegido para un elemento nuevo. */
+  typeId?: number;
 }
 
 const specificationOptions: RadioOption[] = [
@@ -89,6 +107,7 @@ const ElementForm = ({
   normData,
   subTypeId,
   subTypes,
+  typeId,
 }: ElementFormProps) => {
   const [modalIsOpen, setModalIsOpen] = useState(false);
   const [accessoryModalIsOpen, setAccessoryModalIsOpen] = useState(false);
@@ -139,11 +158,25 @@ const ElementForm = ({
   // Accesorios sugeridos del subtipo: solo para un elemento nuevo. Se pide de
   // nuevo cada vez, por si el administrador los cambió.
   const isNewElement = editingElement === null;
+  // Al editar, la definición es la del subtipo del elemento, no la del último
+  // subtipo elegido para agregar.
+  const editingSubTypeId =
+    editingElement !== null ? normData.elements[editingElement]?.subType : undefined;
+  const editingSubType = useGetSubTypeByIdQuery(editingSubTypeId ?? 0, {
+    skip: !editingSubTypeId,
+  });
+  const editingBase = (editingSubType.data?.field?.base ?? undefined) as
+    | Record<string, Record<string, unknown>>
+    | undefined;
   const suggestedQuery = useGetSuggestedAccessoriesQuery(subTypeId ?? 0, {
     skip: !isNewElement || !subTypeId,
     refetchOnMountOrArgChange: true,
   });
   const suggestionsApplied = useRef(false);
+  // Los accesorios que se precargaron: si siguen igual, cargar otra
+  // estructura no pide confirmación.
+  const baselineAccessories = useRef<Accessory[]>([]);
+  const [loadStructureOpen, setLoadStructureOpen] = useState(false);
   const [suggestedNotice, setSuggestedNotice] = useState<{
     tone: "info" | "warning";
     text: string;
@@ -155,15 +188,9 @@ const ElementForm = ({
       const base = baseFieldsValue;
       const customFields = base
         ? [
-            ...Object.entries(base).map(([key, value]) => ({
-              key,
-              name: value.label,
-              value: value.value,
-              type: value.type,
-              sapReference: value.sapReference,
-              validations: value.validations,
-              descriptionInfo: value.descriptionInfo,
-            })),
+            ...Object.entries(base).map(([key, value]) =>
+              fieldFromDefinition(key, value),
+            ),
             {
               name: "Especificación",
               type: "string",
@@ -198,12 +225,16 @@ const ElementForm = ({
       initializeCustomFields();
       // Los campos se reiniciaron: hay que volver a sumar los sugeridos.
       suggestionsApplied.current = false;
+      baselineAccessories.current = [];
     } else {
       const currentElement = normData.elements[editingElement];
       const currentValues = currentElement.values;
+      baselineAccessories.current = accessoriesOf(currentValues);
       setFormData((prevData) => ({
         ...prevData,
-        customFields: currentValues,
+        // Los valores guardados no traen opciones ni valor por defecto, ni los
+        // campos agregados después: salen de la definición de su subtipo.
+        customFields: withDefinition(currentValues, editingBase),
       }));
       const specification = currentValues.find(
         (field) => field.key === "specification",
@@ -215,7 +246,7 @@ const ElementForm = ({
         setLetterSpecification(specification?.value as string);
       }
     }
-  }, [baseFieldsValue, editingElement]);
+  }, [baseFieldsValue, editingElement, editingBase]);
 
   useEffect(() => {
     if (!isNewElement || suggestionsApplied.current) return;
@@ -230,6 +261,7 @@ const ElementForm = ({
     if (!suggestedQuery.isSuccess || suggestedQuery.isFetching) return;
     suggestionsApplied.current = true;
     const suggested = suggestedQuery.data ?? [];
+    baselineAccessories.current = suggested;
     if (suggested.length === 0) {
       setSuggestedNotice(null);
       return;
@@ -256,6 +288,32 @@ const ElementForm = ({
     subTypes,
     subTypeId,
   ]);
+
+  // El subtipo del elemento: el que define su referencia SAP y su descripción.
+  const ownSubTypeName =
+    editingElement !== null
+      ? (normData.elements[editingElement]?.subTypeName ?? "su subtipo")
+      : (subTypes?.find((subType) => subType.id === subTypeId)?.name ??
+        "su subtipo");
+
+  const applyStructure = ({ subTypeName, base, suggested }: LoadedStructure) => {
+    setFormData((prevData) => ({
+      ...prevData,
+      customFields: loadStructure(prevData.customFields, base, suggested),
+    }));
+    baselineAccessories.current = suggested;
+    setErrors({});
+    setLoadStructureOpen(false);
+    const fieldCount = Object.keys(base).length;
+    setSuggestedNotice({
+      tone: "info",
+      text: `Se cargó la estructura de ${subTypeName}: ${fieldCount} ${
+        fieldCount === 1 ? "campo" : "campos"
+      } y ${suggested.length} ${
+        suggested.length === 1 ? "accesorio sugerido" : "accesorios sugeridos"
+      }. El elemento sigue siendo ${ownSubTypeName}: su referencia SAP y su descripción usan la estructura de ${ownSubTypeName}.`,
+    });
+  };
 
   const openModal = () => setModalIsOpen(true);
   const closeModal = () => setModalIsOpen(false);
@@ -546,7 +604,10 @@ const ElementForm = ({
       }
 
       //Validations from DB
-      if (field.type === "number" && field.validations) {
+      if (field.options?.length && !newErrors[index]) {
+        const error = validateSelectField(field.name, field.value, field.options);
+        if (error) newErrors[index] = error;
+      } else if (field.type === "number" && field.validations) {
         const errors = validateNumberField(
           field.name,
           Number(field.value),
@@ -867,7 +928,14 @@ const ElementForm = ({
     <div className="rounded-lg border border-gray-200 bg-gray-50 p-5">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h2 className={sectionTitleClass}>Información del elemento</h2>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            base
+            onClick={() => setLoadStructureOpen(true)}
+            icon={<FaRegCopy />}
+          >
+            Cargar de otro subtipo
+          </Button>
           <Button base onClick={toogleAccessoryModal} icon={<FaPlus />}>
             Agregar accesorio
           </Button>
@@ -876,6 +944,27 @@ const ElementForm = ({
           </Button>
         </div>
       </div>
+      {loadStructureOpen && (
+        <LoadSubTypeStructureModal
+          onClose={() => setLoadStructureOpen(false)}
+          typeId={
+            editingElement !== null
+              ? (normData.elements[editingElement]?.type ?? typeId)
+              : typeId
+          }
+          subTypeId={
+            editingElement !== null
+              ? normData.elements[editingElement]?.subType
+              : subTypeId
+          }
+          accessoryCount={accessoriesOf(formData.customFields).length}
+          hasData={hasEnteredData(
+            formData.customFields,
+            baselineAccessories.current,
+          )}
+          onLoad={applyStructure}
+        />
+      )}
       {suggestedNotice && (
         <div
           role="status"
@@ -953,6 +1042,21 @@ const ElementForm = ({
                       showDelete
                     />
                   </div>
+                ) : field.options?.length ? (
+                  <UISelect
+                    aria-label={field.name}
+                    options={field.options}
+                    value={
+                      field.value === undefined || field.value === null || field.value === ""
+                        ? null
+                        : String(field.value)
+                    }
+                    onChange={(value) => updateCustomFieldValue(field.key, value ?? "")}
+                    placeholder="Elige una opción"
+                    searchable={false}
+                    clearable={false}
+                    invalid={Boolean(errors[index])}
+                  />
                 ) : field.type === "number" ? (
                   <input
                     type={field.type}
@@ -976,8 +1080,14 @@ const ElementForm = ({
                     className={`${inputClass} ${errors[index] ? inputErrorClass : ""}`}
                   />
                 )}
-                {errors[index] && (
+                {errors[index] ? (
                   <span className="text-red-500 text-sm">{errors[index]}</span>
+                ) : (
+                  isDefault(field) && (
+                    <span className="mt-1 block text-xs text-gray-500">
+                      Valor por defecto
+                    </span>
+                  )
                 )}
               </div>
             ),

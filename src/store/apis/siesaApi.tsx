@@ -12,9 +12,12 @@ export type GeneralField =
   | "descripcionCorta"
   | "tipoInventario"
   | "unidadInventario"
-  | "configSerial";
+  | "unidadOrden"
+  | "configSerial"
+  | "grupoImpositivo";
 
-export type FieldOrigin = "NORMA" | "DISEÑO" | "TIPO";
+/** `API`: no se envía; la API pone su valor (guía v1.1, sección 7). */
+export type FieldOrigin = "NORMA" | "DISEÑO" | "TIPO" | "API";
 
 export interface GeneralFieldPreview {
   field: GeneralField;

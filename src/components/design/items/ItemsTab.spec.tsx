@@ -83,6 +83,17 @@ describe("Pestaña ÍTEMS", () => {
     expect(registerButton().disabled).toBe(false);
   });
 
+  it("guía v1.1: tipo sin unidad de inventario, la muestra como «Lo pone la API» y deja matricular", () => {
+    const fields = FIELDS.map((field) =>
+      field.field === "unidadInventario" ? { ...field, origin: "API" as const } : field,
+    );
+    showing([item({ fields })]);
+    render(<ItemsTab designId={29} />);
+    const unit = within(card()).getByTestId("field-3051-unidadInventario");
+    expect(within(unit).getByText("Lo pone la API")).toBeTruthy();
+    expect(registerButton().disabled).toBe(false);
+  });
+
   it("con faltantes: marca el campo y deshabilita Matricular", () => {
     const problem = "Configura el tipo de inventario del tipo Transformador en el admin";
     showing([
@@ -190,7 +201,7 @@ describe("Pestaña ÍTEMS", () => {
 describe("Subpestañas Parámetros, Criterios y Descripciones técnicas", () => {
   const PARAMS_ROWS = [
     { key: "referencia", label: "Referencia SAP", value: "1-25-220-120-CV-CT-NTCA-CO-ST", origin: "Referencia SAP", problem: null, provisional: false },
-    { key: "unidadVenta", label: "Unidad de venta", value: "UND", origin: "Fijo", problem: null, provisional: false },
+    { key: "unidadVenta", label: "Unidad de venta", value: "UND", origin: "Lo pone la API", problem: null, provisional: false },
     { key: "bodegaAsignacion", label: "Bodega de asignación", value: "RCAL", origin: "Fijo", problem: null, provisional: false },
   ];
   const planItem = (overrides: object = {}) => ({
