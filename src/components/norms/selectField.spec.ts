@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { optionLabel, selectPart, storedType, validateSelectField, withOptions } from "./selectField";
+import {
+  fieldFromDefinition,
+  isDefault,
+  optionLabel,
+  selectPart,
+  storedType,
+  validateSelectField,
+  withDefinition,
+} from "./selectField";
 
 const PHASES = {
   label: "Fases",
@@ -26,13 +34,44 @@ describe("selectField", () => {
     expect(selectPart({ type: "number" })).toEqual({});
   });
 
-  it("agrega las opciones a valores guardados", () => {
-    const [phases, power] = withOptions([{ key: "phases" }, { key: "power" }], {
-      phases: PHASES,
+  it("agrega las opciones y el valor por defecto a valores guardados", () => {
+    const [phases, power] = withDefinition([{ key: "phases" }, { key: "power" }], {
+      phases: { ...PHASES, value: "1" },
       power: { type: "number" },
     });
-    expect(phases.options).toHaveLength(2);
-    expect(power.options).toBeUndefined();
+    expect(phases).toMatchObject({ defaultValue: "1" });
+    expect((phases as { options?: unknown[] }).options).toHaveLength(2);
+    expect(power).toEqual({ key: "power" });
+  });
+
+  it("agrega antes de la especificación los campos que el elemento no tiene", () => {
+    const values = withDefinition(
+      [
+        { key: "power", value: 25 },
+        { key: "specification", value: "ST" },
+      ],
+      { power: { label: "Potencia", type: "number" }, phases: { ...PHASES, value: "1" } },
+    );
+    expect(values.map((value) => value.key)).toEqual(["power", "phases", "specification"]);
+    expect(values[1]).toMatchObject({ name: "Fases", type: "number", value: "1", defaultValue: "1" });
+  });
+
+  it("un campo nuevo arranca con su valor por defecto, o vacío", () => {
+    expect(fieldFromDefinition("power", { label: "Potencia", type: "number", value: 25 })).toMatchObject({
+      key: "power",
+      name: "Potencia",
+      type: "number",
+      value: 25,
+      defaultValue: 25,
+    });
+    expect(fieldFromDefinition("power", { label: "Potencia", type: "number" }).value).toBeUndefined();
+  });
+
+  it("sabe si un campo sigue con su valor por defecto", () => {
+    expect(isDefault({ value: 25, defaultValue: 25 })).toBe(true);
+    expect(isDefault({ value: "25", defaultValue: 25 })).toBe(true);
+    expect(isDefault({ value: "30", defaultValue: 25 })).toBe(false);
+    expect(isDefault({ value: "" })).toBe(false);
   });
 
   it("valida y muestra la etiqueta", () => {

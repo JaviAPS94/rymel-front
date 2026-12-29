@@ -1,5 +1,6 @@
 /**
- * Campos de selección del elemento (change `element-field-select`).
+ * Campos del elemento desde su definición: selección (change
+ * `element-field-select`) y valor por defecto (change `element-field-default`).
  *
  * El administrador define el campo con `type: "select"`, el tipo de su valor
  * (`valueType`) y sus opciones. El formulario lo guarda con `valueType` como
@@ -40,15 +41,64 @@ export const selectPart = (definition: Definition): { options?: FieldOption[] } 
   return options ? { options } : {};
 };
 
+type Base = Record<string, Record<string, unknown>> | undefined;
+
+/** El valor por defecto de la definición, o `undefined` si no tiene. */
+const defaultOf = (definition: Definition): unknown =>
+  definition?.value === undefined || definition.value === null || definition.value === ""
+    ? undefined
+    : definition.value;
+
 /**
- * Agrega las opciones de la definición a los valores de un elemento guardado,
- * que no las traen.
+ * Un campo del formulario desde su definición: arranca con el valor por
+ * defecto (change `element-field-default`).
  */
-export const withOptions = <T extends { key: string }>(
-  values: T[],
-  base: Record<string, Record<string, unknown>> | undefined,
-): (T & { options?: FieldOption[] })[] =>
-  values.map((value) => ({ ...value, ...selectPart(base?.[value.key]) }));
+export const fieldFromDefinition = (key: string, definition: Record<string, unknown>) => {
+  const defaultValue = defaultOf(definition);
+  return {
+    key,
+    name: String(definition.label ?? key),
+    value: defaultValue,
+    type: storedType(definition),
+    ...selectPart(definition),
+    ...(defaultValue === undefined ? {} : { defaultValue }),
+    sapReference: definition.sapReference === true,
+    validations: (definition.validations as Record<string, unknown>) ?? {},
+    descriptionInfo: String(definition.descriptionInfo ?? ""),
+  };
+};
+
+/**
+ * Los valores de un elemento guardado, completados con su definición: las
+ * opciones y el valor por defecto (que no se guardan) y los campos que el
+ * conjunto agregó después de guardarse el elemento, con su valor por defecto.
+ * Los nuevos van antes de la especificación, en el orden del conjunto.
+ */
+export const withDefinition = <T extends { key: string }>(values: T[], base: Base): T[] => {
+  if (!base) return values;
+  const known = new Set(values.map((value) => value.key));
+  const completed = values.map((value) => {
+    const definition = base[value.key];
+    const defaultValue = defaultOf(definition);
+    return {
+      ...value,
+      ...selectPart(definition),
+      ...(defaultValue === undefined ? {} : { defaultValue }),
+    };
+  });
+  const missing = Object.entries(base)
+    .filter(([key]) => !known.has(key))
+    .map(([key, definition]) => fieldFromDefinition(key, definition) as unknown as T);
+  if (!missing.length) return completed;
+  const at = completed.findIndex((value) => value.key === "specification");
+  return at === -1
+    ? [...completed, ...missing]
+    : [...completed.slice(0, at), ...missing, ...completed.slice(at)];
+};
+
+/** ¿El campo sigue con el valor por defecto de su definición? */
+export const isDefault = (field: { value?: unknown; defaultValue?: unknown }): boolean =>
+  field.defaultValue !== undefined && String(field.value ?? "") === String(field.defaultValue);
 
 /** Error si el valor no es una de las opciones, o `null`. */
 export const validateSelectField = (

@@ -12,10 +12,10 @@ import {
 } from "../../commons/functions";
 import { ElementValue, NormData, NormElement } from "../../pages/NormPage";
 import {
-  selectPart,
-  storedType,
+  fieldFromDefinition,
+  isDefault,
   validateSelectField,
-  withOptions,
+  withDefinition,
 } from "./selectField";
 import Accesories from "./Accesories";
 import AccesoriesTable from "./AccesoriesTable";
@@ -48,6 +48,7 @@ import { Modal } from "../core/Modal";
 import {
   AppDispatch,
   subTypeApi,
+  useGetSubTypeByIdQuery,
   useGetSuggestedAccessoriesQuery,
 } from "../../store";
 import { useDispatch } from "react-redux";
@@ -146,6 +147,16 @@ const ElementForm = ({
   // Accesorios sugeridos del subtipo: solo para un elemento nuevo. Se pide de
   // nuevo cada vez, por si el administrador los cambió.
   const isNewElement = editingElement === null;
+  // Al editar, la definición es la del subtipo del elemento, no la del último
+  // subtipo elegido para agregar.
+  const editingSubTypeId =
+    editingElement !== null ? normData.elements[editingElement]?.subType : undefined;
+  const editingSubType = useGetSubTypeByIdQuery(editingSubTypeId ?? 0, {
+    skip: !editingSubTypeId,
+  });
+  const editingBase = (editingSubType.data?.field?.base ?? undefined) as
+    | Record<string, Record<string, unknown>>
+    | undefined;
   const suggestedQuery = useGetSuggestedAccessoriesQuery(subTypeId ?? 0, {
     skip: !isNewElement || !subTypeId,
     refetchOnMountOrArgChange: true,
@@ -162,16 +173,9 @@ const ElementForm = ({
       const base = baseFieldsValue;
       const customFields = base
         ? [
-            ...Object.entries(base).map(([key, value]) => ({
-              key,
-              name: value.label,
-              value: value.value,
-              type: storedType(value),
-              ...selectPart(value),
-              sapReference: value.sapReference,
-              validations: value.validations,
-              descriptionInfo: value.descriptionInfo,
-            })),
+            ...Object.entries(base).map(([key, value]) =>
+              fieldFromDefinition(key, value),
+            ),
             {
               name: "Especificación",
               type: "string",
@@ -211,8 +215,9 @@ const ElementForm = ({
       const currentValues = currentElement.values;
       setFormData((prevData) => ({
         ...prevData,
-        // Los valores guardados no traen las opciones: salen de la definición.
-        customFields: withOptions(currentValues, baseFieldsValue),
+        // Los valores guardados no traen opciones ni valor por defecto, ni los
+        // campos agregados después: salen de la definición de su subtipo.
+        customFields: withDefinition(currentValues, editingBase),
       }));
       const specification = currentValues.find(
         (field) => field.key === "specification",
@@ -224,7 +229,7 @@ const ElementForm = ({
         setLetterSpecification(specification?.value as string);
       }
     }
-  }, [baseFieldsValue, editingElement]);
+  }, [baseFieldsValue, editingElement, editingBase]);
 
   useEffect(() => {
     if (!isNewElement || suggestionsApplied.current) return;
@@ -1003,8 +1008,14 @@ const ElementForm = ({
                     className={`${inputClass} ${errors[index] ? inputErrorClass : ""}`}
                   />
                 )}
-                {errors[index] && (
+                {errors[index] ? (
                   <span className="text-red-500 text-sm">{errors[index]}</span>
+                ) : (
+                  isDefault(field) && (
+                    <span className="mt-1 block text-xs text-gray-500">
+                      Valor por defecto
+                    </span>
+                  )
                 )}
               </div>
             ),

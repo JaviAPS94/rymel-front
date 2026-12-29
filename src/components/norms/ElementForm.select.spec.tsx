@@ -8,11 +8,14 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { SubType } from "../../commons/types";
 import type { NormData } from "../../pages/NormPage";
 
-const state = vi.hoisted(() => ({ editingElement: null as number | null }));
+const state = vi.hoisted(() => ({
+  editBase: undefined as Record<string, unknown> | undefined, editingElement: null as number | null }));
 
 vi.mock("../../store", () => ({
   useGetSuggestedAccessoriesQuery: () => ({ isSuccess: true, isError: false, isFetching: false, data: [] }),
   subTypeApi: { endpoints: { getSubTypeById: { initiate: vi.fn() } } },
+  useGetSubTypeByIdQuery: (_id: number, options: { skip?: boolean }) =>
+    options.skip ? {} : { data: { field: { base: state.editBase } } },
 }));
 vi.mock("react-redux", () => ({ useDispatch: () => vi.fn() }));
 vi.mock("../../hooks/useNorm", () => ({
@@ -66,6 +69,7 @@ const insert = () => fireEvent.click(screen.getByRole("button", { name: /Inserta
 
 beforeEach(() => {
   state.editingElement = null;
+  state.editBase = undefined;
 });
 
 describe("ElementForm: campo de selección", () => {
@@ -93,8 +97,9 @@ describe("ElementForm: campo de selección", () => {
     expect(onAdd).not.toHaveBeenCalled();
   });
 
-  it("al editar un elemento guardado recupera las opciones de la definición", () => {
+  it("al editar un elemento guardado recupera las opciones de la definición de su subtipo", () => {
     state.editingElement = 0;
+    state.editBase = BASE;
     renderForm(
       norm([
         {
@@ -109,5 +114,68 @@ describe("ElementForm: campo de selección", () => {
       ]),
     );
     expect(phases().value).toBe("1 · Monofásico");
+  });
+
+  describe("valor por defecto", () => {
+    const WITH_DEFAULTS = {
+      phases: { ...BASE.phases, value: "1" },
+      power: { label: "Potencia [kVA]", type: "number", value: 25, validations: { positives: true } },
+      connection: { label: "Conexión", type: "string", value: "CT" },
+    };
+    const renderWith = (normData = norm()) => {
+      const onAdd = vi.fn();
+      render(
+        <ElementForm
+          baseFieldsValue={WITH_DEFAULTS}
+          handleAddElementToNorm={onAdd}
+          handleUpdateElementNorm={vi.fn()}
+          handleResetStatesAfterUpdateElementNorm={vi.fn()}
+          normData={normData}
+          subTypeId={1002}
+          subTypes={SUBTYPES}
+        />,
+      );
+      return onAdd;
+    };
+
+    it("precarga número, texto y selección, lo marca y lo guarda", () => {
+      const onAdd = renderWith();
+      expect(phases().value).toBe("1 · Monofásico");
+      expect((screen.getByDisplayValue("25") as HTMLInputElement).type).toBe("number");
+      expect(screen.getByDisplayValue("CT")).toBeTruthy();
+      expect(screen.getAllByText("Valor por defecto")).toHaveLength(3);
+
+      fireEvent.change(screen.getByDisplayValue("CT"), { target: { value: "CG" } });
+      expect(screen.getAllByText("Valor por defecto")).toHaveLength(2);
+      insert();
+
+      const values = onAdd.mock.calls[0][0].values;
+      expect(values.find((v: { key: string }) => v.key === "phases")).toMatchObject({ type: "number", value: "1" });
+      expect(values.find((v: { key: string }) => v.key === "power")).toMatchObject({ type: "number", value: 25 });
+      expect(values.find((v: { key: string }) => v.key === "connection")).toMatchObject({ value: "CG" });
+    });
+
+    it("al editar agrega el campo que el elemento no tenía, con su valor por defecto", () => {
+      state.editingElement = 0;
+      state.editBase = WITH_DEFAULTS;
+      renderWith(
+        norm([
+          {
+            subType: 1002,
+            subTypeName: "Convencional",
+            sapReference: "X",
+            values: [
+              { key: "power", name: "Potencia [kVA]", type: "number", value: "50", sapReference: true, validations: {}, descriptionInfo: "" },
+              { key: "connection", name: "Conexión", type: "string", value: "CG", sapReference: true, validations: {}, descriptionInfo: "" },
+              { key: "specification", name: "Especificación", type: "string", value: "ST", sapReference: true, validations: {}, descriptionInfo: "" },
+            ],
+          },
+        ]),
+      );
+      expect(phases().value).toBe("1 · Monofásico");
+      expect(screen.getByDisplayValue("50")).toBeTruthy();
+      // Solo Fases quedó con el valor por defecto; los guardados no se tocan.
+      expect(screen.getAllByText("Valor por defecto")).toHaveLength(1);
+    });
   });
 });
