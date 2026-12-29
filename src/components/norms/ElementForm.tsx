@@ -11,6 +11,12 @@ import {
   validateStringField,
 } from "../../commons/functions";
 import { ElementValue, NormData, NormElement } from "../../pages/NormPage";
+import {
+  selectPart,
+  storedType,
+  validateSelectField,
+  withOptions,
+} from "./selectField";
 import Accesories from "./Accesories";
 import AccesoriesTable from "./AccesoriesTable";
 import {
@@ -159,7 +165,8 @@ const ElementForm = ({
               key,
               name: value.label,
               value: value.value,
-              type: value.type,
+              type: storedType(value),
+              ...selectPart(value),
               sapReference: value.sapReference,
               validations: value.validations,
               descriptionInfo: value.descriptionInfo,
@@ -203,7 +210,8 @@ const ElementForm = ({
       const currentValues = currentElement.values;
       setFormData((prevData) => ({
         ...prevData,
-        customFields: currentValues,
+        // Los valores guardados no traen las opciones: salen de la definición.
+        customFields: withOptions(currentValues, baseFieldsValue),
       }));
       const specification = currentValues.find(
         (field) => field.key === "specification",
@@ -546,7 +554,10 @@ const ElementForm = ({
       }
 
       //Validations from DB
-      if (field.type === "number" && field.validations) {
+      if (field.options?.length && !newErrors[index]) {
+        const error = validateSelectField(field.name, field.value, field.options);
+        if (error) newErrors[index] = error;
+      } else if (field.type === "number" && field.validations) {
         const errors = validateNumberField(
           field.name,
           Number(field.value),
@@ -953,6 +964,23 @@ const ElementForm = ({
                       showDelete
                     />
                   </div>
+                ) : field.options?.length ? (
+                  <select
+                    name="value"
+                    aria-label={field.name}
+                    value={String(field.value ?? "")}
+                    onChange={(e) => handleChange(e, index)}
+                    className={`${inputClass} ${errors[index] ? inputErrorClass : ""}`}
+                  >
+                    <option value="" disabled>
+                      Elige una opción
+                    </option>
+                    {field.options.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
                 ) : field.type === "number" ? (
                   <input
                     type={field.type}
