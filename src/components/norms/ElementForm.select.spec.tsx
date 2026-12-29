@@ -61,7 +61,7 @@ const renderForm = (normData = norm()) => {
   );
   return onAdd;
 };
-const phases = () => screen.getByRole("combobox", { name: "Fases" }) as HTMLSelectElement;
+const phases = () => screen.getByRole("combobox", { name: "Fases" }) as HTMLInputElement;
 const insert = () => fireEvent.click(screen.getByRole("button", { name: /Insertar elemento a la norma/ }));
 
 beforeEach(() => {
@@ -71,12 +71,14 @@ beforeEach(() => {
 describe("ElementForm: campo de selección", () => {
   it("muestra las etiquetas y guarda el valor con el tipo numérico", () => {
     const onAdd = renderForm();
-    expect(Array.from(phases().options).map((option) => option.textContent)).toEqual([
-      "Elige una opción",
+    expect(phases().placeholder).toBe("Elige una opción");
+    fireEvent.click(phases());
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
       "1 · Monofásico",
       "3 · Trifásico",
     ]);
-    fireEvent.change(phases(), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("option", { name: "3 · Trifásico" }));
+    expect(phases().value).toBe("3 · Trifásico");
     insert();
 
     expect(onAdd).toHaveBeenCalled();
@@ -106,7 +108,6 @@ describe("ElementForm: campo de selección", () => {
         },
       ]),
     );
-    expect(phases().value).toBe("1");
-    expect(phases().selectedOptions[0].textContent).toBe("1 · Monofásico");
+    expect(phases().value).toBe("1 · Monofásico");
   });
 });

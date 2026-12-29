@@ -33,6 +33,7 @@ import {
 import Button from "../core/Button";
 import { FaPlus, FaTimes } from "react-icons/fa";
 import SemiFinished from "./SemiFinished";
+import { Select as UISelect } from "@rymel/ui";
 import RadioGroup, { RadioOption } from "../core/RadioGroup";
 import { SpecificationEnum } from "../../commons/enums";
 import SpecialSpecification from "./SpecialSpecification";
@@ -965,22 +966,20 @@ const ElementForm = ({
                     />
                   </div>
                 ) : field.options?.length ? (
-                  <select
-                    name="value"
+                  <UISelect
                     aria-label={field.name}
-                    value={String(field.value ?? "")}
-                    onChange={(e) => handleChange(e, index)}
-                    className={`${inputClass} ${errors[index] ? inputErrorClass : ""}`}
-                  >
-                    <option value="" disabled>
-                      Elige una opción
-                    </option>
-                    {field.options.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
+                    options={field.options}
+                    value={
+                      field.value === undefined || field.value === null || field.value === ""
+                        ? null
+                        : String(field.value)
+                    }
+                    onChange={(value) => updateCustomFieldValue(field.key, value ?? "")}
+                    placeholder="Elige una opción"
+                    searchable={false}
+                    clearable={false}
+                    invalid={Boolean(errors[index])}
+                  />
                 ) : field.type === "number" ? (
                   <input
                     type={field.type}
