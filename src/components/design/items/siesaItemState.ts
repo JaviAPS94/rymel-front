@@ -1,4 +1,5 @@
 import type {
+  CancelOutcome,
   ElementSiesaState,
   FieldOrigin,
   GeneralItemPreview,
@@ -109,6 +110,45 @@ export const outcomeView = (
   }
 };
 
+/** Mensaje que se muestra después de cancelar un envío pendiente (guía v1.2, 6.7). */
+export const cancelOutcomeView = (
+  outcome: CancelOutcome,
+): { tone: "success" | "info" | "warning" | "danger"; title: string; lines: string[] } => {
+  switch (outcome.outcome) {
+    case "CANCELLED":
+      return {
+        tone: "success",
+        title: "Envío cancelado",
+        lines: ["No llegará a ningún archivo plano. Puedes corregir los datos y volver a matricular."],
+      };
+    case "NOT_FOUND":
+      return {
+        tone: "success",
+        title: "Envío cancelado",
+        lines: ["La API ya no tenía ese registro. Puedes volver a matricular."],
+      };
+    case "GENERATED":
+      return {
+        tone: "warning",
+        title: "No se puede cancelar: ya se generó el archivo plano",
+        lines: [
+          ...(outcome.flatFile ? [`Archivo ${outcome.flatFile}.`] : []),
+          "Si no debe llegar a Siesa, avisa a Rymel para que no cargue ese archivo.",
+        ],
+      };
+    case "PENDING_PLANS":
+      return { tone: "warning", title: "Cancela primero los demás planos", lines: [outcome.message] };
+    case "CONFLICT":
+      return { tone: "danger", title: "No se pudo cancelar", lines: [outcome.message] };
+    case "UNKNOWN":
+      return {
+        tone: "warning",
+        title: "No se sabe si se canceló",
+        lines: [outcome.message, "Usa «Actualizar estado» para confirmarlo antes de volver a intentarlo."],
+      };
+  }
+};
+
 /** Errores de la API por campo, para mostrarlos junto al campo. */
 export const fieldErrorsOf = (outcome: RegisterOutcome | null): Record<string, string> =>
   outcome?.outcome === "REJECTED" && outcome.reason === "VALIDATION"
@@ -118,10 +158,13 @@ export const fieldErrorsOf = (outcome: RegisterOutcome | null): Record<string, s
     : {};
 
 /** Mensaje de un error HTTP de la matrícula (400 faltan datos, 409 no disponible). */
-export const requestErrorMessage = (error: unknown): string => {
+export const requestErrorMessage = (
+  error: unknown,
+  fallback = "No se pudo matricular. Intenta de nuevo.",
+): string => {
   const data = (error as { data?: { message?: string; problems?: string[] } })?.data;
   if (data?.problems?.length) return `${data.message ?? "Faltan datos"}: ${data.problems.join(" · ")}`;
-  return data?.message ?? "No se pudo matricular. Intenta de nuevo.";
+  return data?.message ?? fallback;
 };
 
 /** Hay algo que actualizar: un envío previo o un estado en camino. */

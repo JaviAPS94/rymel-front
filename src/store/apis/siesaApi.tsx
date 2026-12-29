@@ -37,10 +37,13 @@ export type ElementSiesaState =
   | { state: "NOT_CHECKED"; message: string }
   | { state: "UNVERIFIED"; message: string };
 
+/** `CANCELLED`: se canceló en la API un envío pendiente (guía v1.2, 6.7). */
+export type RegistrationOutcome = "REGISTERED" | "LINKED" | "REJECTED" | "UNKNOWN" | "CANCELLED";
+
 export interface LastRegistration {
   id: number;
   designId: number;
-  outcome: "REGISTERED" | "LINKED" | "REJECTED" | "UNKNOWN";
+  outcome: RegistrationOutcome;
   apiRecordId: number | null;
   status: string | null;
   flatFile: string | null;
@@ -59,6 +62,8 @@ export interface GeneralItemPreview {
   lastRegistration: LastRegistration | null;
   fromOtherDesign: boolean;
   canRegister: boolean;
+  /** Sigue Pendiente en la API: se puede cancelar (guía v1.2, 6.7). */
+  canCancel: boolean;
 }
 
 export type RegisterOutcome =
@@ -86,6 +91,20 @@ export type RegisterOutcome =
 export interface RegisterResult {
   item: GeneralItemPreview;
   outcome: RegisterOutcome;
+}
+
+/** Respuesta de cancelar un envío pendiente (guía v1.2, 6.7). */
+export type CancelOutcome =
+  | { outcome: "CANCELLED" }
+  | { outcome: "NOT_FOUND"; message: string }
+  | { outcome: "GENERATED"; flatFile: string | null; message: string }
+  | { outcome: "PENDING_PLANS"; message: string }
+  | { outcome: "CONFLICT"; message: string }
+  | { outcome: "UNKNOWN"; reason: string; message: string };
+
+export interface CancelResult {
+  item: GeneralItemPreview;
+  outcome: CancelOutcome;
 }
 
 type ElementArgs = { designId: number; elementId: number };
@@ -127,7 +146,7 @@ export interface PlanItemPreview {
   lastRegistration: {
     id: number;
     designId: number;
-    outcome: "REGISTERED" | "LINKED" | "REJECTED" | "UNKNOWN";
+    outcome: RegistrationOutcome;
     apiRecordId: number | null;
     status: string | null;
     flatFile: string | null;
@@ -137,12 +156,18 @@ export interface PlanItemPreview {
   } | null;
   canRegister: boolean;
   canResend: boolean;
+  canCancel: boolean;
   provisionalCount: number;
 }
 
 export interface PlanRegisterResult {
   item: PlanItemPreview;
   outcome: RegisterOutcome;
+}
+
+export interface PlanCancelResult {
+  item: PlanItemPreview;
+  outcome: CancelOutcome;
 }
 
 type PlanArgs = { designId: number; plan: PlanSlug };
@@ -189,6 +214,18 @@ const siesaApi = createApi({
         "SiesaPlan",
       ],
     }),
+    // El General se cancela de último (guía v1.2, 6.7); cancelarlo cambia el
+    // requisito de los demás planos.
+    cancelGeneral: builder.mutation<CancelResult, ElementArgs>({
+      query: ({ designId, elementId }) => ({
+        url: `/design/${designId}/elements/${elementId}/siesa/general`,
+        method: "DELETE",
+      }),
+      invalidatesTags: (_result, _error, { designId }) => [
+        { type: "SiesaGeneral", id: designId },
+        "SiesaPlan",
+      ],
+    }),
     getPlanPreview: builder.query<PlanItemPreview[], PlanArgs>({
       query: ({ designId, plan }) => `/design/${designId}/siesa/${plan}`,
       providesTags: (_result, _error, { designId, plan }) => [planTag(designId, plan)],
@@ -217,6 +254,21 @@ const siesaApi = createApi({
         if (data) dispatch(replacePlanItem(designId, plan, data));
       },
     }),
+    cancelPlan: builder.mutation<PlanCancelResult, PlanElementArgs>({
+      query: ({ designId, elementId, plan }) => ({
+        url: `/design/${designId}/elements/${elementId}/siesa/${plan}`,
+        method: "DELETE",
+      }),
+      // Con un plano pendiente menos, el General puede quedar cancelable.
+      invalidatesTags: (_result, _error, { designId, plan }) => [
+        planTag(designId, plan),
+        { type: "SiesaGeneral", id: designId },
+      ],
+      onQueryStarted: async ({ designId, plan }, { dispatch, queryFulfilled }) => {
+        const { data } = await queryFulfilled.catch(() => ({ data: null }));
+        if (data) dispatch(replacePlanItem(designId, plan, data.item));
+      },
+    }),
   }),
 });
 
@@ -231,8 +283,10 @@ export const {
   useGetGeneralPreviewQuery,
   useRegisterGeneralMutation,
   useRefreshGeneralMutation,
+  useCancelGeneralMutation,
   useGetPlanPreviewQuery,
   useRegisterPlanMutation,
   useRefreshPlanMutation,
+  useCancelPlanMutation,
 } = siesaApi;
 export { siesaApi };

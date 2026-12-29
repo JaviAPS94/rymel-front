@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Badge, Button, Card, Modal, Notice, Tag } from "@rymel/ui";
 import {
+  useCancelPlanMutation,
   useRefreshPlanMutation,
   useRegisterPlanMutation,
   type PlanItemPreview,
@@ -9,6 +10,7 @@ import {
 } from "../../../store/apis/siesaApi";
 import { fieldErrorsOf, outcomeView, requestErrorMessage } from "./siesaItemState";
 import { canRefreshPlan, generalProblems, planStateView } from "./planItemState";
+import { useCancelSubmission } from "./CancelSubmission";
 
 /**
  * Vista preliminar de un plano de Siesa (Parámetros, Criterios o
@@ -28,9 +30,18 @@ const PlanItemCard = ({
 }) => {
   const [register, registerState] = useRegisterPlanMutation();
   const [refresh, refreshState] = useRefreshPlanMutation();
+  const [cancel] = useCancelPlanMutation();
   const [confirming, setConfirming] = useState<"register" | "resend" | null>(null);
   const [outcome, setOutcome] = useState<RegisterOutcome | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
+
+  const cancelUi = useCancelSubmission({
+    planLabel,
+    apiRecordId: item.lastRegistration?.apiRecordId,
+    canCancel: item.canCancel,
+    onCancel: async () => (await cancel({ designId, elementId: item.elementId, plan }).unwrap()).outcome,
+    onDone: () => setOutcome(null),
+  });
 
   const view = planStateView(item);
   const result = outcome && outcomeView(outcome);
@@ -147,7 +158,10 @@ const PlanItemCard = ({
         </Notice>
       )}
 
+      {cancelUi.notice}
+
       <div className="flex flex-wrap justify-end gap-2">
+        {cancelUi.button}
         {canRefreshPlan(item) && (
           <Button variant="secondary" onClick={doRefresh} loading={refreshState.isLoading}>
             Actualizar estado
@@ -169,6 +183,7 @@ const PlanItemCard = ({
         )}
       </div>
 
+      {cancelUi.modal}
       <Modal
         open={confirming !== null}
         onClose={() => setConfirming(null)}

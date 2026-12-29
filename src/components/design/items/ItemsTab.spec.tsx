@@ -11,15 +11,19 @@ const api = vi.hoisted(() => ({
   planPreview: vi.fn(),
   registerPlan: vi.fn(),
   refreshPlan: vi.fn(),
+  cancel: vi.fn(),
+  cancelPlan: vi.fn(),
 }));
 
 vi.mock("../../../store/apis/siesaApi", () => ({
   useGetGeneralPreviewQuery: (designId: number) => ({ ...api.preview(designId), refetch: api.refetch }),
   useRegisterGeneralMutation: () => [(args: unknown) => ({ unwrap: () => api.register(args) }), { isLoading: false }],
   useRefreshGeneralMutation: () => [(args: unknown) => ({ unwrap: () => api.refresh(args) }), { isLoading: false }],
+  useCancelGeneralMutation: () => [(args: unknown) => ({ unwrap: () => api.cancel(args) }), { isLoading: false }],
   useGetPlanPreviewQuery: (args: unknown) => api.planPreview(args),
   useRegisterPlanMutation: () => [(args: unknown) => ({ unwrap: () => api.registerPlan(args) }), { isLoading: false }],
   useRefreshPlanMutation: () => [(args: unknown) => ({ unwrap: () => api.refreshPlan(args) }), { isLoading: false }],
+  useCancelPlanMutation: () => [(args: unknown) => ({ unwrap: () => api.cancelPlan(args) }), { isLoading: false }],
 }));
 
 import ItemsTab from "./ItemsTab";
@@ -40,6 +44,7 @@ const item = (overrides: Partial<GeneralItemPreview> = {}): GeneralItemPreview =
   lastRegistration: null,
   fromOtherDesign: false,
   canRegister: true,
+  canCancel: false,
   ...overrides,
 });
 const showing = (items: GeneralItemPreview[]) =>
@@ -198,6 +203,75 @@ describe("Pestaña ÍTEMS", () => {
   });
 });
 
+describe("Cancelar un envío pendiente (guía v1.2, 6.7)", () => {
+  const pendingGeneral = (overrides: Partial<GeneralItemPreview> = {}) =>
+    item({
+      siesa: { state: "PENDING", apiRecordId: 12 },
+      canRegister: false,
+      canCancel: true,
+      lastRegistration: {
+        id: 1, designId: 29, outcome: "REGISTERED", apiRecordId: 12, status: "Pendiente", flatFile: null,
+        processedAt: null, item: null, warnings: [], createdBy: "ana", createdAt: "2026-12-29",
+      },
+      ...overrides,
+    });
+
+  it("sin envío pendiente no ofrece cancelar", () => {
+    showing([item()]);
+    render(<ItemsTab designId={29} />);
+    expect(within(card()).queryByRole("button", { name: "Cancelar envío" })).toBeNull();
+  });
+
+  it("General pendiente: pide confirmación, avisa que va de último y muestra el resultado", async () => {
+    api.cancel.mockResolvedValue({ item: item(), outcome: { outcome: "CANCELLED" } });
+    showing([pendingGeneral()]);
+    render(<ItemsTab designId={29} />);
+
+    fireEvent.click(within(card()).getByRole("button", { name: "Cancelar envío" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/el registro 12/)).toBeTruthy();
+    expect(within(dialog).getByText(/El General se cancela de último/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar envío" }));
+
+    await waitFor(() => expect(api.cancel).toHaveBeenCalledWith({ designId: 29, elementId: 3051 }));
+    expect(await within(card()).findByText("Envío cancelado")).toBeTruthy();
+  });
+
+  it("«Volver» cierra sin cancelar", () => {
+    showing([pendingGeneral()]);
+    render(<ItemsTab designId={29} />);
+    fireEvent.click(within(card()).getByRole("button", { name: "Cancelar envío" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Volver" }));
+    expect(api.cancel).not.toHaveBeenCalled();
+  });
+
+  it("con otros planos pendientes, muestra el mensaje del servidor", async () => {
+    api.cancel.mockRejectedValue({
+      status: 409,
+      data: { message: "El General se cancela de último. Cancela primero: Parámetros", pending: ["Parámetros"] },
+    });
+    showing([pendingGeneral()]);
+    render(<ItemsTab designId={29} />);
+    fireEvent.click(within(card()).getByRole("button", { name: "Cancelar envío" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar envío" }));
+    expect(await within(card()).findByText("El General se cancela de último. Cancela primero: Parámetros")).toBeTruthy();
+  });
+
+  it("ya generado: explica que no se puede y que hay que avisar a Rymel", async () => {
+    api.cancel.mockResolvedValue({
+      item: pendingGeneral({ canCancel: false }),
+      outcome: { outcome: "GENERATED", flatFile: "01_General_20261229.txt", message: "m" },
+    });
+    showing([pendingGeneral()]);
+    render(<ItemsTab designId={29} />);
+    fireEvent.click(within(card()).getByRole("button", { name: "Cancelar envío" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar envío" }));
+    expect(await within(card()).findByText("No se puede cancelar: ya se generó el archivo plano")).toBeTruthy();
+    expect(within(card()).getByText("Archivo 01_General_20261229.txt.")).toBeTruthy();
+    expect(within(card()).getByText(/avisa a Rymel para que no cargue ese archivo/)).toBeTruthy();
+  });
+});
+
 describe("Subpestañas Parámetros, Criterios y Descripciones técnicas", () => {
   const PARAMS_ROWS = [
     { key: "referencia", label: "Referencia SAP", value: "1-25-220-120-CV-CT-NTCA-CO-ST", origin: "Referencia SAP", problem: null, provisional: false },
@@ -206,7 +280,7 @@ describe("Subpestañas Parámetros, Criterios y Descripciones técnicas", () => 
   ];
   const planItem = (overrides: object = {}) => ({
     elementId: 3051, plan: "parametros", reference: "1-25-220-120-CV-CT-NTCA-CO-ST", rows: PARAMS_ROWS, problems: [],
-    state: { state: "AVAILABLE" }, lastRegistration: null, canRegister: true, canResend: false, provisionalCount: 0, ...overrides,
+    state: { state: "AVAILABLE" }, lastRegistration: null, canRegister: true, canResend: false, canCancel: false, provisionalCount: 0, ...overrides,
   });
   const openTab = (name: string, items: object[]) => {
     showing([item()]);
@@ -306,5 +380,25 @@ describe("Subpestañas Parámetros, Criterios y Descripciones técnicas", () => 
     expect(within(card).getByText("Registro 21 en la API.")).toBeTruthy();
     fireEvent.click(within(card).getByRole("button", { name: "Actualizar estado" }));
     await waitFor(() => expect(api.refreshPlan).toHaveBeenCalledWith({ designId: 29, elementId: 3051, plan: "parametros" }));
+  });
+
+  it("Parámetros pendientes: «Cancelar envío» llama al plano y lo deja disponible", async () => {
+    api.cancelPlan.mockResolvedValue({ item: planItem(), outcome: { outcome: "CANCELLED" } });
+    openTab("Parámetros", [
+      planItem({
+        state: { state: "PENDING", apiRecordId: 21 },
+        canRegister: false,
+        canCancel: true,
+        lastRegistration: { id: 5, designId: 29, outcome: "REGISTERED", apiRecordId: 21, status: "Pendiente", flatFile: null, warnings: [], createdBy: "ana", createdAt: "2026-12-16" },
+      }),
+    ]);
+    const card = await screen.findByRole("region", { name: "Parámetros del elemento 3051" });
+    fireEvent.click(within(card).getByRole("button", { name: "Cancelar envío" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/el registro 21/)).toBeTruthy();
+    expect(within(dialog).queryByText(/se cancela de último/)).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar envío" }));
+    await waitFor(() => expect(api.cancelPlan).toHaveBeenCalledWith({ designId: 29, elementId: 3051, plan: "parametros" }));
+    expect(await within(planCard("Parámetros")).findByText("Envío cancelado")).toBeTruthy();
   });
 });
