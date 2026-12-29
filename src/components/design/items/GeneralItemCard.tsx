@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Badge, Button, Card, Modal, Notice } from "@rymel/ui";
 import {
+  useCancelGeneralMutation,
   useRefreshGeneralMutation,
   useRegisterGeneralMutation,
   type GeneralItemPreview,
@@ -14,6 +15,7 @@ import {
   requestErrorMessage,
   stateView,
 } from "./siesaItemState";
+import { useCancelSubmission } from "./CancelSubmission";
 
 /**
  * Vista preliminar del General de producto terminado de un elemento: lo que
@@ -31,6 +33,7 @@ const GeneralItemCard = ({
 }) => {
   const [register, registerState] = useRegisterGeneralMutation();
   const [refresh, refreshState] = useRefreshGeneralMutation();
+  const [cancel] = useCancelGeneralMutation();
   const [confirming, setConfirming] = useState(false);
   const [outcome, setOutcome] = useState<RegisterOutcome | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
@@ -40,6 +43,14 @@ const GeneralItemCard = ({
   const apiFieldErrors = fieldErrorsOf(outcome);
   const result = outcome && outcomeView(outcome);
   const last = item.lastRegistration;
+  const cancelUi = useCancelSubmission({
+    planLabel: "General",
+    apiRecordId: last?.apiRecordId,
+    canCancel: item.canCancel,
+    note: "El General se cancela de último: si Parámetros, Criterios o Descripciones técnicas siguen pendientes, cancélalos antes en su subpestaña.",
+    onCancel: async () => (await cancel({ designId, elementId: item.elementId }).unwrap()).outcome,
+    onDone: () => setOutcome(null),
+  });
 
   const doRegister = async () => {
     setConfirming(false);
@@ -135,7 +146,10 @@ const GeneralItemCard = ({
         </Notice>
       ) : null}
 
+      {cancelUi.notice}
+
       <div className="flex flex-wrap justify-end gap-2">
+        {cancelUi.button}
         {item.siesa.state === "UNREACHABLE" && (
           <Button variant="secondary" onClick={onRetry}>
             Reintentar
@@ -166,6 +180,7 @@ const GeneralItemCard = ({
         </span>
       </div>
 
+      {cancelUi.modal}
       <Modal
         open={confirming}
         onClose={() => setConfirming(false)}

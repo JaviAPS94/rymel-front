@@ -73,7 +73,7 @@ describe("ayudas", () => {
   });
 
   it("se puede actualizar si hay un envío o un estado en camino", () => {
-    const base = { elementId: 1, fields, problems: [], fromOtherDesign: false, canRegister: false, lastRegistration: null };
+    const base = { elementId: 1, fields, problems: [], fromOtherDesign: false, canRegister: false, canCancel: false, lastRegistration: null };
     expect(canRefresh({ ...base, siesa: { state: "AVAILABLE" } })).toBe(false);
     expect(canRefresh({ ...base, siesa: { state: "PENDING", apiRecordId: 1 } })).toBe(true);
   });
